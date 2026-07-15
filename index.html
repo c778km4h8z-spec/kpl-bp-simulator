@@ -1181,6 +1181,15 @@ body::after{
 <script>
 "use strict";
 
+/* 自动化测试只在显式 ?test=1 时启用；普通页面不安装调试接口。 */
+const TEST_MODE = new URLSearchParams(location.search).has("test");
+const TEST_ERRORS = [];
+if(TEST_MODE){
+  window.__KPL_TEST_ERRORS__=TEST_ERRORS;
+  window.addEventListener("error",event=>TEST_ERRORS.push({type:"error",message:String(event.message||event.error||"未知错误")}));
+  window.addEventListener("unhandledrejection",event=>TEST_ERRORS.push({type:"unhandledrejection",message:String(event.reason?.message||event.reason||"未知拒绝")}));
+}
+
 /* ===== 基础数据 ===== */
 const LANES = [
   {key:"top", name:"对抗路", short:"抗", icon:"⚔️", color:"var(--laneTop)"},
@@ -1284,7 +1293,7 @@ let query = "";
 let editingBan = null;
 let pendingHero = null;
 let lastAnimatedPhaseKey = "";
-let imageMode = localStorage.getItem("wzry-bp-image-mode") || "remote"; // placeholder | local | remote
+let imageMode = TEST_MODE ? "placeholder" : localStorage.getItem("wzry-bp-image-mode") || "remote"; // placeholder | local | remote
 let customAssetPattern = localStorage.getItem("wzry-bp-asset-pattern") || "assets/hero/{name}.png";
 
 const $ = (sel)=>document.querySelector(sel);
@@ -1349,12 +1358,12 @@ function normalizeState(raw){
       const side = game[team] && typeof game[team] === "object" ? game[team] : {};
       const oldBans = Array.isArray(side.bans) ? side.bans : [];
       const oldPicks = Array.isArray(side.picks) ? side.picks : [];
-      side.bans = Array.from({length:5}, (_,slot)=>canonicalHeroName(oldBans[slot]) || null);
+      side.bans = Array.from({length:5}, (_,slot)=>knownHeroName(oldBans[slot]));
       side.picks = Array.from({length:5}, (_,slot)=>{
         const pick = oldPicks[slot];
-        return pick && typeof pick === "object"
-          ? {hero:canonicalHeroName(pick.hero) || null, lane:pick.lane || null}
-          : {hero:null, lane:null};
+        if(!pick || typeof pick !== "object") return {hero:null,lane:null};
+        const hero=knownHeroName(pick.hero);
+        return {hero,lane:hero&&LANE_MAP[pick.lane]?pick.lane:null};
       });
       game[team] = side;
     }
@@ -1365,6 +1374,10 @@ function normalizeState(raw){
       const firstMissing=secondBanSteps.findIndex(step=>!game[step.team].bans[step.slot]);
       game.stepIndex=firstMissing===-1 ? 16 : 10+firstMissing;
     }
+    // 导入数据可能包含越界游标；钳制后同步完成态，避免 currentStep() 为空但页面仍按进行中渲染。
+    const stepLimit=game.mode==="peak"?PEAK_STEPS.length:NORMAL_STEPS.length;
+    game.stepIndex=Math.min(stepLimit,game.stepIndex);
+    if(game.stepIndex>=stepLimit) game.complete=true;
     return game;
   });
   return next;
@@ -1403,6 +1416,10 @@ function teamHasHeroFamily(game,team,family){
 function isPeak(){ return currentGame().mode === "peak"; }
 function canonicalHeroName(name){ return name==="成吉思汗" ? "苍" : name==="六耳" ? "心魔六耳" : name; }
 function heroByName(name){ return HEROES.find(h=>h.name===name); }
+function knownHeroName(name){
+  const canonical=canonicalHeroName(name);
+  return heroByName(canonical)?.name||null;
+}
 
 function heroStatus(hero){
   const g=currentGame();
@@ -1663,6 +1680,8 @@ function nextGame(){
 }
 function goToNextGame(){
   state.gameIndex++;
+  // 撤销只作用于当前局；进入新局后不允许旧快照把界面和数据跳回上一局。
+  undoStack=[];
   editingBan=null;clearPendingHero();
   save();render();
 }
@@ -1681,6 +1700,7 @@ function resetAll(){
   });
 }
 function setGameIndex(i){
+  if(i!==state.gameIndex) undoStack=[];
   state.gameIndex=i; editingBan=null;clearPendingHero(); save(); render();
 }
 function teamLabel(team){ return team==="blue" ? state.teams.blueName : state.teams.redName; }
@@ -1772,7 +1792,7 @@ function renderStep(){
   const g=currentGame();
   const box=$("#nowStep");
   if(editingBan){
-    box.innerHTML=`<span class="pill">第 ${state.gameIndex+1} 局</span><span class="pill ${editingBan.team==="blue"?"blueSide":"redSide"}">${teamLabel(editingBan.team)}</span><span>正在重选 Ban ${editingBan.slot+1}</span><span class="pill">原：${escapeText(editingBan.oldHero)}</span>`;
+    box.innerHTML=`<span class="pill">第 ${state.gameIndex+1} 局</span><span class="pill ${editingBan.team==="blue"?"blueSide":"redSide"}">${escapeText(teamLabel(editingBan.team))}</span><span>正在重选 Ban ${editingBan.slot+1}</span><span class="pill">原：${escapeText(editingBan.oldHero)}</span>`;
     animatePhaseChange(box);
     return;
   }
@@ -1784,7 +1804,7 @@ function renderStep(){
   const sideClass = step.team==="blue" ? "blueSide" : "redSide";
   const typeText = step.type==="ban" ? "禁用" : "选用";
   box.innerHTML = `<span class="pill">第 ${state.gameIndex+1} 局</span>
-    <span class="pill ${sideClass}">${teamLabel(step.team)}</span>
+    <span class="pill ${sideClass}">${escapeText(teamLabel(step.team))}</span>
     <span>${step.label}</span>
     <span class="pill">${typeText}</span>
     <span class="pill">${g.mode==="peak"?"无Ban / 英雄可重复":"5Ban / 5Pick"}</span>`;
@@ -1802,7 +1822,7 @@ function renderTeam(team, root){
       <div class="teamName">
         <div class="sideBadge">${isBlue?"蓝":"红"}</div>
         <div>
-          <h2 class="teamTitle">${teamLabel(team)}</h2>
+          <h2 class="teamTitle">${escapeText(teamLabel(team))}</h2>
           <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}</p>
         </div>
       </div>
@@ -2604,7 +2624,7 @@ function teamWinConditions(team,enemy){
   const map={lane:"利用首轮线权提前落位河道，不让对手无成本换资源",tempo:"把第一次主动技能命中转化为入侵、推塔或资源，而不是只换人头",teamfight:"围绕关键技能同步进场，避免前后排脱节",poke:"先消耗再开龙逼团，拒绝满状态五五正面",pickoff:"用边线与视野制造少打多，优先处理无位移核心",scaling:"控制死亡数并交换资源，把决胜点拖到核心装备完成",objective:"先占龙坑入口与草丛，用资源迫使对手进入预设阵型",resilience:"保留反开技能处理第二波进场，不在第一轮拉扯中交空全部技能"};
   const conditions=sorted.map(key=>map[key]),enemyWeak=Object.entries(enemy.dims).sort((a,b)=>a[1]-b[1])[0][0];conditions.push(`持续攻击对手最薄弱的“${Object.fromEntries(DIMENSIONS)[enemyWeak]}”，避免与其最强点硬换`);return conditions;
 }
-function phaseBox(label,key,blue,red){const b=phaseScore(blue,key),r=phaseScore(red,key),delta=b-r,gap=Math.abs(delta),verdict=gap<1.5?"接近均势":gap<5?`${teamLabel(delta>0?"blue":"red")}占主动`:gap<10?`${teamLabel(delta>0?"blue":"red")}明显占优`:`${teamLabel(delta>0?"blue":"red")}拥有强窗口`;const detail=key==="early"?"首轮线权、河道站位与第一片野区":key==="mid"?"转线速度、掉点惩罚与关键资源逼团":"正面容错、兵线处理与核心输出环境";return `<div class="timeBox"><strong>${label}：${verdict}</strong><span>关注${detail}。阶段差值 ${Math.abs(delta).toFixed(1)}。</span></div>`;}
+function phaseBox(label,key,blue,red){const b=phaseScore(blue,key),r=phaseScore(red,key),delta=b-r,gap=Math.abs(delta),side=escapeText(teamLabel(delta>0?"blue":"red")),verdict=gap<1.5?"接近均势":gap<5?`${side}占主动`:gap<10?`${side}明显占优`:`${side}拥有强窗口`;const detail=key==="early"?"首轮线权、河道站位与第一片野区":key==="mid"?"转线速度、掉点惩罚与关键资源逼团":"正面容错、兵线处理与核心输出环境";return `<div class="timeBox"><strong>${label}：${verdict}</strong><span>关注${detail}。阶段差值 ${Math.abs(delta).toFixed(1)}。</span></div>`;}
 function verdictText(prob,winner){const edge=Math.abs(prob-50),side=teamLabel(winner),label=PROBABILITY_CALIBRATION.status==="validated"?"BP":"结构倾向";if(edge<=3)return `${label}接近均势`;if(edge<=8)return `${side} ${label}小优`;if(edge<=15)return `${side} ${label}明显优势`;if(edge<=24)return `${side} ${label}强势领先`;return `${side} ${label}结构优势显著`;}
 function crossExamination(a,winner){
   const win=winner==="blue"?a.blue:a.red,lose=winner==="blue"?a.red:a.blue,edge=Math.abs(a.blueProb-50),loserName=teamLabel(lose.team),winnerName=teamLabel(win.team),blueReady=a.blue.positionViability.professionalReady,redReady=a.red.positionViability.professionalReady,lines=[];
@@ -2634,7 +2654,7 @@ function showDraftEvaluation(){
   const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
   const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}降低置信度；${p.meta.note}`)];
   const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"结构胜算":"结构倾向";
-  openModal(`<h2>赛训评审报告 · ${verdict}</h2>
+  openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
     <div class="reportMeta"><span class="pill">${EVAL_MODEL.name}</span><span class="pill">模型置信度 ${a.confidence}%</span><span class="pill">更新 ${EVAL_MODEL.updated}</span><span class="pill">${PATCH_CONTEXT.patch}</span></div>
     <div class="reportHero"><div class="reportSide"><strong>${a.blueProb}%</strong><span>${escapeText(teamLabel("blue"))} · ${teamIdentity(blue)}<br>${heroLine(blue)}</span></div><div class="reportVersus">${probabilityLabel}<br>VS</div><div class="reportSide"><strong>${a.redProb}%</strong><span>${escapeText(teamLabel("red"))} · ${teamIdentity(red)}<br>${heroLine(red)}</span></div></div>
     <div class="probTrack"><div class="probBlue" style="width:${a.blueProb}%"></div></div>
@@ -3032,6 +3052,7 @@ function importState(){
     <textarea id="importText" placeholder="粘贴 JSON 到这里"></textarea>
     <div class="modalActions"><button id="doImport" class="primary">导入</button><button id="closeModal">取消</button></div>`);
   $("#doImport").onclick=()=>{
+    const previous={state,undoStack:[...undoStack],editingBan,pendingHero};
     try{
       const raw=$("#importText").value.trim();
       const parsed=JSON.parse(raw);
@@ -3040,9 +3061,12 @@ function importState(){
       state=normalizeState(next);
       undoStack=[];
       editingBan=null;
-      save();
-      closeModal();render();toast("导入成功。");
-    }catch(e){ toast("导入失败："+e.message); }
+      clearPendingHero();
+      render();save();closeModal();toast("导入成功。");
+    }catch(e){
+      state=previous.state;undoStack=previous.undoStack;editingBan=previous.editingBan;pendingHero=previous.pendingHero;
+      render();toast("导入失败："+e.message);
+    }
   };
   $("#closeModal").onclick=closeModal;
 }
@@ -3201,7 +3225,31 @@ document.addEventListener("keydown", e=>{
   if(e.key==="Escape") closeModal();
 });
 
+function installTestApi(){
+  if(!TEST_MODE) return;
+  const clone=value=>JSON.parse(JSON.stringify(value));
+  window.__KPL_TEST_API__=Object.freeze({
+    snapshot:()=>clone(state),
+    definitions:()=>clone({lanes:LANES,heroes:HEROES,normalSteps:NORMAL_STEPS,peakSteps:PEAK_STEPS,stateVersion:STATE_VERSION}),
+    uiState:()=>clone({activeFilter,query,editingBan,pendingHero,currentStep:currentStep(),imageMode}),
+    status:name=>clone(heroStatus(heroByName(name))),
+    errors:()=>clone(TEST_ERRORS),
+    clearErrors:()=>{TEST_ERRORS.length=0;},
+    reset:()=>{
+      state=createFreshState();undoStack=[];editingBan=null;clearPendingHero();activeFilter="全部";query="";
+      localStorage.removeItem(STORAGE_KEY);save();render();
+      return clone(state);
+    },
+    replaceState:raw=>{
+      state=normalizeState(clone(raw));undoStack=[];editingBan=null;clearPendingHero();save();render();
+      return clone(state);
+    },
+    undoDepth:()=>undoStack.length
+  });
+}
+
 /* ===== 启动 ===== */
+installTestApi();
 updateBgmButton();
 render();
 </script>

@@ -1,0 +1,474 @@
+(function(){
+"use strict";
+
+const ALLOWED_LANES=["top","jungle","mid","farm","roam"];
+const wait=(ms=0)=>new Promise(resolve=>setTimeout(resolve,ms));
+const clone=value=>JSON.parse(JSON.stringify(value));
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+
+function assertion(condition,message,detail=""){
+  if(!condition) throw new Error(detail?`${message}｜${detail}`:message);
+}
+
+async function runCase(suite,name,fn){
+  const started=performance.now();
+  try{
+    await fn();
+    suite.cases.push({name,passed:true,durationMs:Number((performance.now()-started).toFixed(1))});
+  }catch(error){
+    suite.cases.push({name,passed:false,durationMs:Number((performance.now()-started).toFixed(1)),error:String(error?.stack||error)});
+  }
+}
+
+function createContext(frame){
+  const win=()=>frame.contentWindow;
+  const api=()=>win().__KPL_TEST_API__;
+  const state=()=>api().snapshot();
+  const defs=()=>api().definitions();
+  const current=()=>api().uiState().currentStep;
+  const status=name=>api().status(name);
+  const hero=name=>win().heroByName(name);
+  const choose=name=>win().pickHero(hero(name));
+  const selectAndConfirm=name=>{win().selectHero(hero(name));win().confirmHeroSelection();};
+  const available=(exclude=new Set())=>defs().heroes.find(item=>!exclude.has(item.name)&&!status(item.name).disabled)?.name;
+  const reset=()=>api().reset();
+  const runActions=count=>{
+    const log=[];
+    for(let i=0;i<count;i++){
+      const before=state(),step=current(),name=available();
+      assertion(step,`第 ${i+1} 次操作缺少当前步骤`);
+      assertion(name,`第 ${i+1} 次操作没有可选英雄`);
+      choose(name);
+      const after=state();
+      log.push({step,name,before:before.games[before.gameIndex].stepIndex,after:after.games[after.gameIndex].stepIndex});
+    }
+    return log;
+  };
+  const completeCurrentGame=()=>{
+    let guard=0;
+    while(!state().games[state().gameIndex].complete&&guard++<40) runActions(1);
+    assertion(state().games[state().gameIndex].complete,"完整 BP 未在安全步数内结束");
+  };
+  const modalImport=payload=>{
+    win().importState();
+    const textarea=win().document.querySelector("#importText");
+    assertion(textarea,"导入弹窗未打开");
+    textarea.value=payload;
+    win().document.querySelector("#doImport").click();
+  };
+  const exportObject=()=>{
+    win().exportState();
+    const textarea=win().document.querySelector("#exportText");
+    assertion(textarea,"导出弹窗未打开");
+    const result=JSON.parse(textarea.value);
+    win().closeModal();
+    return result;
+  };
+  return {frame,win,api,state,defs,current,status,hero,choose,selectAndConfirm,available,reset,runActions,completeCurrentGame,modalImport,exportObject};
+}
+
+async function bpSuite(ctx,suite){
+  await runCase(suite,"真实调用完成一整局 5Ban/5Pick",()=>{
+    ctx.reset();
+    const expectedPrefix=[
+      ["ban","blue",0],["ban","red",0],["ban","blue",1],["ban","red",1],
+      ["pick","blue",0],["pick","red",0],["pick","red",1],["pick","blue",1],["pick","blue",2],["pick","red",2]
+    ];
+    const seen=[];
+    while(!ctx.state().games[0].complete){
+      const before=ctx.state(),step=ctx.current(),name=ctx.available();
+      assertion(step&&name,"完整流程中断");
+      ctx.selectAndConfirm(name);
+      const after=ctx.state();
+      assertion(after.games[0].stepIndex===before.games[0].stepIndex+1,"一次确认没有只推进一步");
+      const stored=step.type==="ban"?after.games[0][step.team].bans[step.slot]:after.games[0][step.team].picks[step.slot].hero;
+      assertion(stored===name,"英雄未写入当前步骤对应槽位");
+      seen.push([step.type,step.team,step.slot]);
+    }
+    assertion(equal(seen.slice(0,10),expectedPrefix),"第一阶段 Ban/Pick 顺序变化");
+    assertion(equal(seen[10],["ban","red",2]),"前三名英雄选完后不是红方先 Ban");
+    const game=ctx.state().games[0];
+    assertion(game.stepIndex===20&&game.complete,"一整局没有在 20 次操作后结束");
+    assertion(game.blue.picks.every(p=>p.hero)&&game.red.picks.every(p=>p.hero),"第四或第五个英雄存在空槽");
+  });
+
+  await runCase(suite,"当前局重复 Ban/Pick 不推进流程",()=>{
+    ctx.reset();
+    const first=ctx.available();ctx.choose(first);
+    const before=ctx.state().games[0].stepIndex;
+    ctx.choose(first);
+    assertion(ctx.state().games[0].stepIndex===before,"重复英雄错误推进步骤");
+    assertion(ctx.status(first).disabled,"当前局已操作英雄未禁用");
+  });
+
+  await runCase(suite,"第二轮 Ban 的状态、提示与高亮一致",()=>{
+    ctx.reset();ctx.runActions(10);
+    const step=ctx.current(),doc=ctx.win().document;
+    assertion(step.type==="ban"&&step.team==="red"&&step.slot===2,"第二轮首个 Ban 状态错误");
+    assertion(doc.querySelector("#redTeam").classList.contains("turnActive"),"红方行动高亮缺失");
+    assertion(doc.querySelectorAll("#redTeam .banSlot")[2].classList.contains("currentAction"),"红方 Ban3 槽未高亮");
+    assertion(doc.querySelector("#nowStep").textContent.includes("红方"),"阶段提示未显示红方");
+  });
+
+  await runCase(suite,"历史英雄仍可进入任一方 Ban 池",()=>{
+    ctx.reset();
+    const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"鲁班大师",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=1;fixture.games[1].stepIndex=0;
+    ctx.api().replaceState(fixture);
+    assertion(!ctx.status("鲁班大师").disabled,"蓝方不能 Ban 历史英雄");
+    fixture.games[1].stepIndex=1;ctx.api().replaceState(fixture);
+    assertion(!ctx.status("鲁班大师").disabled,"红方不能 Ban 对方历史英雄");
+  });
+}
+
+async function undoSuite(ctx,suite){
+  const checkpoints=[
+    {name:"第一轮 Ban 后",actions:1,expectedStep:0,team:"blue",kind:"bans",slot:0},
+    {name:"第一轮 Pick 后",actions:5,expectedStep:4,team:"blue",kind:"picks",slot:0},
+    {name:"前三名英雄选择完成后",actions:10,expectedStep:9,team:"red",kind:"picks",slot:2},
+    {name:"第二轮第一个 Ban 后",actions:11,expectedStep:10,team:"red",kind:"bans",slot:2},
+    {name:"最后一个英雄选择前",actions:19,expectedStep:18,team:"blue",kind:"picks",slot:4},
+    {name:"BP 完成后",actions:20,expectedStep:19,team:"red",kind:"picks",slot:4}
+  ];
+  for(const point of checkpoints){
+    await runCase(suite,`撤销：${point.name}`,()=>{
+      ctx.reset();const log=ctx.runActions(point.actions),last=log.at(-1);ctx.win().undo();
+      const game=ctx.state().games[0],slot=game[point.team][point.kind][point.slot];
+      assertion(game.stepIndex===point.expectedStep,`撤销后步骤错误：${game.stepIndex}`);
+      assertion(point.kind==="bans"?slot===null:slot.hero===null,"撤销后槽位未清空");
+      assertion(!ctx.status(last.name).disabled,"撤销后英雄未恢复可选");
+      assertion(!game.complete,"撤销后仍错误标记完成");
+    });
+  }
+
+  await runCase(suite,"连续撤销不会出现负索引",()=>{
+    ctx.reset();ctx.runActions(8);
+    for(let i=0;i<12;i++) ctx.win().undo();
+    const game=ctx.state().games[0];
+    assertion(game.stepIndex===0&&!game.complete,"连续撤销越过初始状态");
+    assertion(ctx.api().undoDepth()===0,"撤销栈未正确耗尽");
+  });
+
+  await runCase(suite,"元流选择撤销后家族状态恢复",()=>{
+    ctx.reset();ctx.runActions(4);ctx.choose("元流之子(坦克)");
+    ctx.win().undo();
+    assertion(ctx.state().games[0].stepIndex===4,"撤销元流选择后没有回到蓝方 Pick1");
+    assertion(!ctx.status("元流之子(射手)").disabled&&!ctx.status("元流之子(辅助)").disabled,"撤销后元流家族仍被锁定");
+  });
+
+  await runCase(suite,"切换对局后撤销不会污染其他局",()=>{
+    ctx.reset();ctx.runActions(1);const g1=clone(ctx.state().games[0]);
+    ctx.win().setGameIndex(1);ctx.win().undo();
+    const after=ctx.state();
+    assertion(after.gameIndex===1,"撤销把界面跳回其他局");
+    assertion(equal(after.games[0],g1),"撤销错误改写其他局数据");
+  });
+}
+
+async function yuanliuSuite(ctx,suite){
+  await runCase(suite,"蓝方元坦只锁蓝方其他形态",()=>{
+    ctx.reset();ctx.runActions(4);ctx.choose("元流之子(坦克)");
+    assertion(!ctx.status("元流之子(射手)").disabled&&!ctx.status("元流之子(辅助)").disabled,"红方被错误锁定元流家族");
+    const fixture=ctx.state();fixture.games[0].stepIndex=7;ctx.api().replaceState(fixture);
+    assertion(ctx.status("元流之子(射手)").disabled&&ctx.status("元流之子(辅助)").disabled,"蓝方可以重复选择其他元流形态");
+  });
+
+  await runCase(suite,"红方选元流后锁红方其他形态",()=>{
+    ctx.reset();ctx.runActions(5);ctx.choose("元流之子(射手)");
+    assertion(ctx.current().team==="red"&&ctx.status("元流之子(辅助)").disabled,"红方元流家族限制未生效");
+  });
+
+  await runCase(suite,"Ban 具体元流形态不扩大到家族",()=>{
+    ctx.reset();ctx.choose("元流之子(坦克)");
+    assertion(ctx.status("元流之子(坦克)").disabled,"被 Ban 的具体形态仍可用");
+    assertion(!ctx.status("元流之子(射手)").disabled&&!ctx.status("元流之子(辅助)").disabled,"Ban 一个形态错误封禁整个家族");
+  });
+
+  await runCase(suite,"同一具体元流形态不能被双方重复选择",()=>{
+    ctx.reset();ctx.runActions(4);ctx.choose("元流之子(坦克)");
+    assertion(ctx.status("元流之子(坦克)").disabled,"对方可以重复选择同一具体形态");
+  });
+
+  await runCase(suite,"跨局全局 BP 只记录具体形态",()=>{
+    ctx.reset();const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"元流之子(坦克)",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=1;fixture.games[1].stepIndex=4;ctx.api().replaceState(fixture);
+    assertion(ctx.status("元流之子(坦克)").disabled,"己方历史具体形态未被全局 BP 禁止");
+    assertion(!ctx.status("元流之子(射手)").disabled&&!ctx.status("元流之子(辅助)").disabled,"跨局错误封禁整个元流家族");
+  });
+}
+
+async function laneSuite(ctx,suite){
+  await runCase(suite,"指定英雄分路数据正确",()=>{
+    ctx.reset();const map=Object.fromEntries(ctx.defs().heroes.map(h=>[h.name,h]));
+    assertion(equal(map["大禹"].lanes,["roam"]),"大禹不是游走 only");
+    assertion(equal(map["空空儿"].lanes,["roam"]),"空空儿不是游走 only");
+    assertion(map["夏侯惇"].lanes.includes("top")&&map["夏侯惇"].lanes.includes("jungle"),"夏侯惇缺少对抗路或打野");
+    assertion(map["梦奇"].lanes.includes("top")&&map["梦奇"].lanes.includes("jungle"),"梦奇缺少对抗路或打野");
+    assertion(["top","jungle","roam"].every(l=>map["元流之子(坦克)"].lanes.includes(l)),"元流坦克合理位置不完整");
+    assertion(map["蚩奼"].lanes.includes("farm"),"蚩奼缺少发育路");
+  });
+
+  await runCase(suite,"打野池包含非刺客",()=>{
+    const junglers=ctx.defs().heroes.filter(h=>h.lanes.includes("jungle"));
+    const nonAssassins=junglers.filter(h=>!h.roles.includes("刺客"));
+    assertion(nonAssassins.some(h=>h.roles.includes("坦克")),"没有坦克打野");
+    assertion(nonAssassins.some(h=>h.roles.includes("战士")),"没有非刺客战士打野");
+    assertion(nonAssassins.some(h=>h.roles.includes("法师")),"没有特殊法系打野");
+  });
+
+  await runCase(suite,"所有多分路英雄出现在全部对应筛选",()=>{
+    ctx.reset();const doc=ctx.win().document,multi=ctx.defs().heroes.filter(h=>h.lanes.length>1);
+    for(const lane of ALLOWED_LANES){
+      const button=[...doc.querySelectorAll("#filters button")].find(b=>b.textContent===ctx.defs().lanes.find(l=>l.key===lane).name);
+      assertion(button,`缺少 ${lane} 筛选按钮`);button.click();
+      const shown=new Set([...doc.querySelectorAll("#heroGrid .heroCard")].map(card=>card.dataset.hero));
+      for(const h of multi.filter(hero=>hero.lanes.includes(lane))) assertion(shown.has(h.name),`${h.name} 未出现在 ${lane} 筛选`);
+    }
+  });
+
+  await runCase(suite,"分路数组无空值、未知值和重复值",()=>{
+    for(const h of ctx.defs().heroes){
+      assertion(Array.isArray(h.lanes)&&h.lanes.length>0,`${h.name} 分路为空`);
+      assertion(h.lanes.every(l=>ALLOWED_LANES.includes(l)),`${h.name} 包含未知分路`);
+      assertion(new Set(h.lanes).size===h.lanes.length,`${h.name} 包含重复分路`);
+    }
+  });
+}
+
+async function dataSuite(ctx,suite){
+  await runCase(suite,"全部英雄 ID 与名称唯一",()=>{
+    const heroes=ctx.defs().heroes,ids=heroes.map(h=>String(h.id)),names=heroes.map(h=>h.name);
+    assertion(ids.every(Boolean)&&new Set(ids).size===ids.length,"英雄 ID 缺失或重复");
+    assertion(names.every(name=>name.trim())&&new Set(names).size===names.length,"英雄名称为空或重复");
+  });
+
+  await runCase(suite,"元流 family 字段完整一致",()=>{
+    const heroes=ctx.defs().heroes,yuanliu=heroes.filter(h=>h.name.includes("元流之子"));
+    assertion(yuanliu.length===5,"元流职业形态数量异常");
+    assertion(yuanliu.every(h=>h.family==="yuanliu"),"元流 family 标记不一致");
+    assertion(heroes.every(h=>typeof h.family==="string"),"family 字段类型不一致");
+  });
+
+  await runCase(suite,"图片字段和回退 ID 格式有效",()=>{
+    for(const h of ctx.defs().heroes){
+      assertion(!h.icon||/^https:\/\//.test(h.icon)||/^assets\//.test(h.icon),`${h.name} 图片路径格式无效`);
+      assertion(h.icon||Number.isFinite(Number(h.id)),`${h.name} 既无图片也无可回退 ID`);
+    }
+  });
+
+  await runCase(suite,"别名规范化后不存在重复英雄",()=>{
+    const canonical=ctx.defs().heroes.map(h=>ctx.win().canonicalHeroName(h.name));
+    assertion(new Set(canonical).size===canonical.length,"英雄别名造成重复录入");
+  });
+
+  await runCase(suite,"全部筛选可处理所有英雄且不抛异常",()=>{
+    ctx.reset();const doc=ctx.win().document;
+    for(const button of [...doc.querySelectorAll("#filters button")]) button.click();
+    const input=doc.querySelector("#searchInput");
+    for(const hero of ctx.defs().heroes){input.value=hero.name;input.dispatchEvent(new Event("input",{bubbles:true}));}
+    input.value="";input.dispatchEvent(new Event("input",{bubbles:true}));
+    assertion(ctx.api().errors().length===0,"筛选英雄时产生运行时错误",JSON.stringify(ctx.api().errors()));
+  });
+
+  await runCase(suite,"位置矩阵覆盖全部英雄且无非数值结果",()=>{
+    const audit=ctx.win().runHeroPositionMatrixAudit();
+    assertion(audit.heroCount===ctx.defs().heroes.length&&audit.combinationCount===ctx.defs().heroes.length*ALLOWED_LANES.length,"位置矩阵覆盖不完整");
+    assertion(audit.rows.every(row=>Number.isFinite(row.baseFit)&&Number.isFinite(row.evidenceScore)&&Number.isFinite(row.firstClear)),"位置矩阵包含 NaN/undefined 数值");
+  });
+}
+
+async function modeSuite(ctx,suite){
+  await runCase(suite,"连续完成三局全局 BP 且英雄池独立",()=>{
+    ctx.reset();
+    for(let gameIndex=0;gameIndex<3;gameIndex++){
+      ctx.completeCurrentGame();
+      const current=ctx.state().games[gameIndex];
+      assertion(current.blue.picks.every(p=>p.hero)&&current.red.picks.every(p=>p.hero),`G${gameIndex+1} 未选满`);
+      if(gameIndex<2){ctx.win().nextGame();assertion(ctx.state().gameIndex===gameIndex+1,"进入下一局失败");}
+    }
+    for(const team of ["blue","red"]){
+      const picks=ctx.state().games.slice(0,3).flatMap(g=>g[team].picks.map(p=>p.hero));
+      assertion(new Set(picks).size===picks.length,`${team} 跨局重复使用英雄`);
+    }
+  });
+
+  await runCase(suite,"对方历史英雄仍可被本方选用",()=>{
+    ctx.reset();const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"小乔",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=1;fixture.games[1].stepIndex=5;ctx.api().replaceState(fixture);
+    assertion(!ctx.status("小乔").disabled,"对方历史 Pick 错误污染本方英雄池");
+  });
+
+  await runCase(suite,"巅峰对决解禁历史英雄并允许双方同英雄",()=>{
+    ctx.reset();const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"小乔",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=6;fixture.games[6].stepIndex=0;ctx.api().replaceState(fixture);
+    assertion(!ctx.status("小乔").disabled,"巅峰对决未解禁历史英雄");
+    ctx.choose("小乔");const next=ctx.state();next.games[6].stepIndex=5;ctx.api().replaceState(next);
+    assertion(!ctx.status("小乔").disabled,"巅峰对决不允许双方使用同一英雄");
+  });
+
+  await runCase(suite,"巅峰对决无 Ban 且能完成 10 个 Pick",()=>{
+    ctx.reset();const fixture=ctx.state();fixture.gameIndex=6;ctx.api().replaceState(fixture);
+    assertion(ctx.defs().peakSteps.every(step=>step.type==="pick"),"巅峰对决混入 Ban 步骤");
+    ctx.completeCurrentGame();const game=ctx.state().games[6];
+    assertion(game.stepIndex===10&&game.complete,"巅峰对决未正常完成");
+    assertion(game.blue.bans.every(x=>x===null)&&game.red.bans.every(x=>x===null),"巅峰对决产生 Ban 数据");
+  });
+
+  await runCase(suite,"重置整场比赛清空所有模式状态",()=>{
+    ctx.reset();ctx.runActions(6);ctx.win().setGameIndex(6);ctx.runActions(2);ctx.win().resetAll();
+    ctx.win().document.querySelector("#confirmAction").click();
+    const state=ctx.state();
+    assertion(state.gameIndex===0,"重置后未回到 G1");
+    assertion(state.games.every((g,i)=>g.stepIndex===0&&!g.complete&&g.blue.bans.every(x=>x===null)&&g.red.bans.every(x=>x===null)&&g.blue.picks.every(p=>!p.hero)&&g.red.picks.every(p=>!p.hero)&&g.mode===(i===6?"peak":"normal")),"重置后仍有模式数据残留");
+  });
+}
+
+async function importSuite(ctx,suite){
+  await runCase(suite,"导出再导入完整恢复比赛",()=>{
+    ctx.reset();ctx.completeCurrentGame();ctx.win().nextGame();ctx.runActions(12);const before=ctx.state(),exported=ctx.exportObject();
+    ctx.reset();ctx.modalImport(JSON.stringify(exported));
+    assertion(equal(ctx.state(),before),"导出再导入后状态不一致");
+  });
+
+  await runCase(suite,"旧版本和缺失字段数据可安全迁移",()=>{
+    ctx.reset();const legacy={version:1,gameIndex:0,teams:{blueName:"旧蓝"},games:[{stepIndex:0,blue:{bans:[],picks:[]},red:{bans:[],picks:[]}}]};
+    ctx.modalImport(JSON.stringify(legacy));const state=ctx.state();
+    assertion(state.version===ctx.defs().stateVersion&&state.games.length===7,"旧数据未迁移为当前结构");
+    assertion(state.teams.blueName==="旧蓝"&&state.teams.redName==="红方","缺失队伍字段未补默认值");
+  });
+
+  await runCase(suite,"越界步骤与非法分路不会破坏页面",()=>{
+    ctx.reset();const malformed=ctx.state();malformed.games[0].stepIndex=999;malformed.games[0].complete=false;malformed.games[0].blue.picks[0]={hero:"小乔",lane:"unknown"};malformed.games[0].red.picks[0]={hero:"不存在的英雄",lane:"mid"};
+    ctx.modalImport(JSON.stringify(malformed));const state=ctx.state();
+    assertion(state.games[0].stepIndex<=20,"导入后 stepIndex 仍然越界");
+    assertion(state.games[0].blue.picks[0].lane===null,"非法分路未被清理");
+    assertion(state.games[0].red.picks[0].hero===null,"未知英雄未被清理");
+    assertion(ctx.api().errors().length===0,"非法导入引发页面错误",JSON.stringify(ctx.api().errors()));
+  });
+
+  await runCase(suite,"导入的队伍名按纯文本渲染",()=>{
+    ctx.reset();const malicious='<img id="xss-marker" src="x" onerror="window.__xss=1">';const payload=ctx.state();payload.teams.blueName=malicious;
+    ctx.modalImport(JSON.stringify(payload));
+    assertion(!ctx.win().document.querySelector("#xss-marker"),"队伍名被当成 HTML 注入页面");
+    assertion(ctx.win().document.querySelector("#blueTeam .teamTitle").textContent===malicious,"队伍名没有按原始纯文本显示");
+    assertion(!ctx.win().__xss,"队伍名触发了脚本事件");
+  });
+
+  await runCase(suite,"非法 JSON 导入失败且原状态不变",()=>{
+    ctx.reset();ctx.runActions(3);const before=ctx.state();ctx.modalImport("{not-json");
+    assertion(equal(ctx.state(),before),"非法 JSON 破坏了原比赛状态");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("导入失败"),"非法 JSON 没有错误提示");
+  });
+
+  await runCase(suite,"缺少 games 的对象导入失败且原状态不变",()=>{
+    ctx.reset();ctx.runActions(2);const before=ctx.state();ctx.modalImport(JSON.stringify({version:3,teams:{}}));
+    assertion(equal(ctx.state(),before),"结构错误的导入破坏原状态");
+  });
+}
+
+async function bugBashSuite(ctx,suite){
+  await runCase(suite,"重复点击确认只提交一次",()=>{
+    ctx.reset();const name=ctx.available();ctx.win().selectHero(ctx.hero(name));ctx.win().confirmHeroSelection();ctx.win().confirmHeroSelection();
+    assertion(ctx.state().games[0].stepIndex===1,"重复确认导致步骤多次推进");
+  });
+
+  await runCase(suite,"选择后立即撤销完整恢复",()=>{
+    ctx.reset();const name=ctx.available();ctx.selectAndConfirm(name);ctx.win().undo();
+    assertion(ctx.state().games[0].stepIndex===0&&!ctx.status(name).disabled,"立即撤销未恢复英雄和步骤");
+  });
+
+  await runCase(suite,"搜索状态下切换多分路筛选",()=>{
+    ctx.reset();const doc=ctx.win().document,input=doc.querySelector("#searchInput");
+    input.value="梦奇";input.dispatchEvent(new Event("input",{bubbles:true}));
+    for(const label of ["打野","对抗路"]){
+      [...doc.querySelectorAll("#filters button")].find(b=>b.textContent===label).click();
+      assertion(doc.querySelector('[data-hero="梦奇"]'),`梦奇未出现在${label}搜索结果`);
+    }
+  });
+
+  await runCase(suite,"预选英雄被筛选隐藏后仍可确认且只推进一次",()=>{
+    ctx.reset();ctx.runActions(4);const name=ctx.defs().heroes.find(h=>!h.lanes.includes("jungle")&&!ctx.status(h.name).disabled).name,before=ctx.state().games[0].stepIndex;ctx.win().selectHero(ctx.hero(name));
+    [...ctx.win().document.querySelectorAll("#filters button")].find(b=>b.textContent==="打野").click();
+    assertion(!ctx.win().document.querySelector(`[data-hero="${name}"]`),`测试前提：${name}仍显示在打野筛选`);
+    ctx.win().confirmHeroSelection();
+    assertion(ctx.state().games[0].stepIndex===before+1&&ctx.state().games[0].blue.picks[0].hero===name,"隐藏预选确认失败或多推进");
+  });
+
+  await runCase(suite,"页面刷新后恢复当前 BP 状态",async()=>{
+    ctx.reset();ctx.runActions(7);const before=ctx.state();
+    ctx.frame.src="../index.html?test=1&reload=1";
+    await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error("刷新超时")),8000);ctx.frame.onload=()=>{clearTimeout(timeout);resolve();};});
+    await wait(50);
+    assertion(equal(ctx.state(),before),"刷新后 localStorage 状态不一致");
+  });
+
+  await runCase(suite,"多位置英雄分路交换与撤销",()=>{
+    ctx.reset();ctx.completeCurrentGame();
+    const game=ctx.state().games[0],blue=game.blue.picks;
+    assertion(ctx.win().setPickLane("blue",0,"top"),"首次分路失败");
+    assertion(ctx.win().setPickLane("blue",1,"jungle"),"第二次分路失败");
+    assertion(ctx.win().setPickLane("blue",0,"jungle"),"位置交换失败");
+    let picks=ctx.state().games[0].blue.picks;
+    assertion(picks[0].lane==="jungle"&&picks[1].lane==="top","位置没有互换");
+    ctx.win().undo();picks=ctx.state().games[0].blue.picks;
+    assertion(picks[0].lane==="top"&&picks[1].lane==="jungle","撤销没有恢复分路交换");
+    assertion(blue.every(p=>p.hero),"分路操作破坏英雄选择");
+  });
+
+  await runCase(suite,"空搜索结果和最后一个可见英雄均可处理",()=>{
+    ctx.reset();const doc=ctx.win().document,input=doc.querySelector("#searchInput");
+    input.value="绝对不存在的英雄";input.dispatchEvent(new Event("input",{bubbles:true}));
+    assertion(doc.querySelectorAll("#heroGrid .heroCard").length===0,"空搜索仍显示英雄");
+    input.value="梦奇";input.dispatchEvent(new Event("input",{bubbles:true}));
+    const cards=doc.querySelectorAll("#heroGrid .heroCard");
+    assertion(cards.length===1&&cards[0].dataset.hero==="梦奇","唯一搜索结果不正确");
+    cards[0].click();ctx.win().confirmHeroSelection();
+    assertion(ctx.state().games[0].stepIndex===1&&ctx.state().games[0].blue.bans[0]==="梦奇","最后一个可见英雄无法正常提交");
+  });
+
+  await runCase(suite,"手机与 iPad 尺寸无页面级横向溢出",async()=>{
+    for(const [width,height,label] of [[390,844,"手机"],[1194,834,"iPad Pro 11"]]){
+      ctx.frame.style.width=`${width}px`;ctx.frame.style.height=`${height}px`;await wait(80);
+      const doc=ctx.win().document.documentElement;
+      assertion(doc.scrollWidth<=doc.clientWidth+1,`${label} 出现横向溢出：${doc.scrollWidth}/${doc.clientWidth}`);
+    }
+    ctx.frame.style.width="1440px";ctx.frame.style.height="900px";
+  });
+
+  await runCase(suite,"控制台和窗口没有 JavaScript 错误",()=>{
+    assertion(ctx.api().errors().length===0,"捕获到页面错误",JSON.stringify(ctx.api().errors()));
+  });
+}
+
+async function legacySuite(ctx,suite){
+  const checks=[
+    ["原赛训评审测试",()=>ctx.win().runDraftEvaluationTests()],
+    ["原全局 BP 测试",()=>ctx.win().runGlobalBpRuleTests()],
+    ["原位置矩阵测试",()=>ctx.win().runPositionMatrixTests()],
+    ["原 BP 与分路测试",()=>ctx.win().runBpRuleAndLaneTests()],
+    ["原概率校准测试",()=>ctx.win().runProbabilityCalibrationTests()]
+  ];
+  for(const [name,run] of checks){
+    await runCase(suite,name,()=>{
+      const result=run();
+      assertion(result.failed.length===0&&result.passed===result.total,`${name} 存在失败`,JSON.stringify(result.failed));
+    });
+  }
+}
+
+const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,legacy:legacySuite};
+
+async function run(frame,selected="all"){
+  const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);
+  const report={ok:true,selected,suites:[],startedAt:new Date().toISOString()};
+  for(const name of names){
+    const suite={name,cases:[]};report.suites.push(suite);
+    try{await SUITES[name](ctx,suite);}catch(error){suite.cases.push({name:"套件执行异常",passed:false,error:String(error?.stack||error)});}
+    suite.passed=suite.cases.filter(item=>item.passed).length;suite.failed=suite.cases.length-suite.passed;suite.total=suite.cases.length;
+  }
+  report.total=report.suites.reduce((sum,suite)=>sum+suite.total,0);
+  report.passed=report.suites.reduce((sum,suite)=>sum+suite.passed,0);
+  report.failed=report.total-report.passed;
+  report.ok=report.failed===0;
+  report.finishedAt=new Date().toISOString();
+  return report;
+}
+
+window.KPL_REGRESSION={run};
+})();

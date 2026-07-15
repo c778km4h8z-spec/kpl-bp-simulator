@@ -1,0 +1,16 @@
+{
+  "name": "kpl-bp-simulator-regression",
+  "version": "1.0.0",
+  "private": true,
+  "description": "王者荣耀 KPL BP 模拟器的零第三方依赖浏览器回归测试",
+  "scripts": {
+    "test": "node --test tests/regression.test.mjs",
+    "test:bp": "KPL_TEST_SUITE=bp,undo,yuanliu,modes,legacy node --test tests/regression.test.mjs",
+    "test:data": "KPL_TEST_SUITE=lanes,data node --test tests/regression.test.mjs",
+    "test:import": "KPL_TEST_SUITE=import node --test tests/regression.test.mjs",
+    "test:bugbash": "KPL_TEST_SUITE=bugbash node --test tests/regression.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>KPL BP regression runner</title>
+<style>
+  body{margin:0;background:#111;color:#eee;font:14px/1.5 ui-monospace,monospace}
+  #app{position:absolute;left:-10000px;top:0;width:1440px;height:900px;border:0}
+  #status{padding:12px}
+</style>
+<div id="status">RUNNING</div>
+<iframe id="app"></iframe>
+<script src="suites.js"></script>
+<script>
+const frame=document.getElementById("app");
+const status=document.getElementById("status");
+const suite=new URLSearchParams(location.search).get("suite")||"all";
+const timeout=setTimeout(()=>finish({ok:false,runnerError:"测试超时"}),45000);
+function finish(report){
+  clearTimeout(timeout);
+  status.textContent=report.ok?"PASS":"FAIL";
+  document.documentElement.dataset.testStatus="done";
+  document.documentElement.dataset.testResult=encodeURIComponent(JSON.stringify(report));
+}
+frame.addEventListener("load",async()=>{
+  try{ finish(await window.KPL_REGRESSION.run(frame,suite)); }
+  catch(error){ finish({ok:false,runnerError:String(error?.stack||error)}); }
+},{once:true});
+frame.src="../index.html?test=1";
+</script>
+</html>
