@@ -436,6 +436,140 @@ async function bugBashSuite(ctx,suite){
   });
 }
 
+function evaluationDraft(top,jungle,mid,farm,roam){
+  return [{hero:top,lane:"top"},{hero:jungle,lane:"jungle"},{hero:mid,lane:"mid"},{hero:farm,lane:"farm"},{hero:roam,lane:"roam"}];
+}
+
+function finiteTree(value,path="root"){
+  if(typeof value==="number") assertion(Number.isFinite(value),`${path} 出现非有限数值`,String(value));
+  else if(Array.isArray(value)) value.forEach((item,index)=>finiteTree(item,`${path}[${index}]`));
+  else if(value&&typeof value==="object") Object.entries(value).forEach(([key,item])=>finiteTree(item,`${path}.${key}`));
+}
+
+async function evaluationSuite(ctx,suite){
+  const defs=()=>ctx.defs();
+  const syntheticSide=(value=5,overrides={})=>{
+    const keys=defs().threatMetricKeys;
+    return {profiles:[],audit:{duties:Object.fromEntries(keys.map(key=>[key,key in overrides?overrides[key]:value])),resourceConflict:5,levelConflict:5,executionDifficulty:5},interaction:{metrics:{}}};
+  };
+  const relationSignature=team=>(team.threatResponse?.diagnostics||[]).map(item=>`${item.group}:${item.id}:${item.status}:${Number(item.penalty).toFixed(6)}`).sort();
+
+  await runCase(suite,"通用规则 Schema 完整且不依赖英雄名",()=>{
+    const rules=defs().threatResponseRules,audit=ctx.api().auditThreatRules(),conditionalAudit=ctx.api().auditConditionalRules();
+    assertion(rules.length>=5,"通用威胁规则不足五类");
+    assertion(new Set(rules.map(rule=>rule.id)).size===rules.length,"通用威胁规则 ID 重复");
+    assertion(rules.every(rule=>rule.id&&rule.label&&rule.group),"规则缺少 ID、名称或分组");
+    assertion(rules.every(rule=>!("hero" in rule)&&!("heroesAny" in rule)&&!("heroesAll" in rule)),"通用规则包含英雄名条件");
+    assertion(audit.passed&&audit.errors.length===0,"规则 Schema 审计失败",JSON.stringify(audit.errors));
+    assertion(conditionalAudit.passed&&conditionalAudit.errors.length===0,"旧条件规则 Schema 审计失败",JSON.stringify(conditionalAudit.errors));
+    const broken=clone(rules);broken[0].threat.weights.unknownMetric=.1;
+    const rejected=ctx.api().auditThreatRules(broken);
+    assertion(!rejected.passed&&rejected.errors.some(error=>error.includes("unknownMetric")),"拼错的指标没有被 Schema 审计拒绝");
+  });
+
+  await runCase(suite,"无对应威胁时不会因高应对能力额外加分",()=>{
+    const result=ctx.api().threatResponse(syntheticSide(9),syntheticSide(4));
+    assertion(result.total===0,"无威胁时产生了关系加分或扣分",JSON.stringify(result));
+    assertion(result.entries.length===0,"无威胁时输出了有效扣分关系");
+  });
+
+  await runCase(suite,"剩余压力对威胁和应对保持单调",()=>{
+    const enemyHigh=syntheticSide(9),low=ctx.api().threatResponse(syntheticSide(3),enemyHigh),mid=ctx.api().threatResponse(syntheticSide(5.5),enemyHigh),high=ctx.api().threatResponse(syntheticSide(8.5),enemyHigh);
+    assertion(low.total<=mid.total&&mid.total<=high.total,"提高应对能力反而增加处罚",`${low.total},${mid.total},${high.total}`);
+    assertion(high.total<=0,"充分应对产生了正向奖励");
+    const allyLow=syntheticSide(3),enemyLow=ctx.api().threatResponse(allyLow,syntheticSide(5)),enemyMid=ctx.api().threatResponse(allyLow,syntheticSide(7)),enemyMax=ctx.api().threatResponse(allyLow,syntheticSide(10));
+    assertion(Math.abs(enemyLow.total)<=Math.abs(enemyMid.total)&&Math.abs(enemyMid.total)<=Math.abs(enemyMax.total),"提高威胁强度反而减轻处罚");
+  });
+
+  await runCase(suite,"规则分组去重且合并 Counter 后不越界",()=>{
+    const cap=defs().scoringCaps.counter,result=ctx.api().threatResponse(syntheticSide(0),syntheticSide(10),-2.7),groups=result.entries.map(item=>item.group);
+    assertion(new Set(groups).size===groups.length,"同一威胁组被重复结算",groups.join(","));
+    assertion(-2.7+result.total>=-cap-1e-9,"通用关系使 Counter 低于总下限",String(result.total));
+    assertion(result.total<=0,"未解决威胁产生了正分");
+    finiteTree(result,"threatResponse");
+  });
+
+  await runCase(suite,"真实阵容中保护与反开能够降低切后处罚",()=>{
+    const enemy=evaluationDraft("关羽","镜","不知火舞","公孙离","鬼谷子");
+    const exposed=ctx.api().evaluate(evaluationDraft("芈月","韩信","嬴政","后羿","瑶"),enemy).blue;
+    const protectedTeam=ctx.api().evaluate(evaluationDraft("白起","赵云","王昭君","后羿","张飞"),enemy).blue;
+    const exposedEntry=exposed.threatResponse.diagnostics.find(item=>item.group==="entry-pressure"),protectedEntry=protectedTeam.threatResponse.diagnostics.find(item=>item.group==="entry-pressure");
+    assertion(exposedEntry&&exposedEntry.penalty<0,"高切后阵容未触发通用切后压力");
+    assertion(protectedEntry&&protectedEntry.penalty>=exposedEntry.penalty,"补足保护后切后处罚没有下降",`${exposedEntry.penalty} -> ${protectedEntry?.penalty}`);
+    assertion(Math.abs(exposed.scoreBreakdown.counter-(exposed.rules.channels.counter+exposed.threatResponse.total))<1e-8,"通用关系未正确进入 Counter 账本");
+  });
+
+  await runCase(suite,"评分账本闭合且裁剪规则没有幽灵效果",()=>{
+    const result=ctx.api().evaluate(evaluationDraft("廉颇","镜","王昭君","后羿","张飞"),evaluationDraft("关羽","澜","不知火舞","公孙离","鬼谷子")),weights=defs().dimensionWeights,cap=defs().scoringCaps.counter;
+    for(const team of [result.blue,result.red]){
+      const base=Object.entries(weights).reduce((sum,[key,weight])=>sum+team.baseDims[key]*weight,0);
+      const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0);
+      assertion(Math.abs(team.scoreBreakdown.baseStructure-base)<1e-8,"条件维度被重复计入基础分");
+      assertion(Math.abs(team.powerAdjust-adjustments)<1e-8&&Math.abs(team.finalScore-(base+adjustments))<1e-8,"评分账本无法闭合");
+      assertion(team.rules.triggered.every(rule=>Number.isFinite(rule.scoreAdjust)&&Math.abs(rule.scoreAdjust)>.000001&&rule.effectScale>0&&rule.effectScale<=1),"存在零分规则或未按裁剪比例缩放的效果");
+      for(const channel of ["synergy","counter"]){const sum=team.rules.triggered.filter(rule=>rule.channel===channel).reduce((total,rule)=>total+rule.scoreAdjust,0);assertion(Math.abs(sum-team.rules.channels[channel])<1e-8,`${channel} 频道与有效规则之和不一致`);}
+      assertion(team.scoreBreakdown.counter>=-cap-1e-8&&team.scoreBreakdown.counter<=cap+1e-8,"Counter 总账越界");
+    }
+  });
+
+  await runCase(suite,"蓝红互换与 Pick 数组换序不改变评价",()=>{
+    const a=evaluationDraft("廉颇","镜","王昭君","后羿","张飞"),b=evaluationDraft("吕布","赵云","弈星","公孙离","牛魔");
+    const ab=ctx.api().evaluate(a,b),ba=ctx.api().evaluate(b,a),permuted=ctx.api().evaluate([a[3],a[0],a[4],a[1],a[2]],[b[2],b[4],b[0],b[3],b[1]]);
+    assertion(Math.abs(ab.rawScoreDiff+ba.rawScoreDiff)<1e-8,"蓝红互换后原始分差不对称");
+    assertion(equal(ab.blue.scoreBreakdown,ba.red.scoreBreakdown)&&equal(ab.red.scoreBreakdown,ba.blue.scoreBreakdown),"蓝红互换后评分账本不对称");
+    assertion(Math.abs(ab.blue.finalScore-permuted.blue.finalScore)<1e-8&&Math.abs(ab.red.finalScore-permuted.red.finalScore)<1e-8,"Pick 数组顺序改变最终分数");
+    assertion(equal(relationSignature(ab.blue),relationSignature(permuted.blue))&&equal(relationSignature(ab.red),relationSignature(permuted.red)),"Pick 数组顺序改变关系解析结果");
+  });
+
+  await runCase(suite,"评审是纯函数且所有数值保持有限",()=>{
+    const blue=evaluationDraft("廉颇","镜","王昭君","后羿","张飞"),red=evaluationDraft("关羽","澜","不知火舞","公孙离","鬼谷子"),before=clone({blue,red});
+    const first=ctx.api().evaluate(blue,red),signature=JSON.stringify(first);
+    for(let i=0;i<10;i++) assertion(JSON.stringify(ctx.api().evaluate(blue,red))===signature,"连续评审出现累积状态");
+    assertion(equal({blue,red},before),"评审修改了输入 Pick 数据");
+    finiteTree(first,"evaluation");
+  });
+
+  await runCase(suite,"固定种子多阵容压力测试保持对称和有限",()=>{
+    const lanes=["top","jungle","mid","farm","roam"],heroes=defs().heroes,cap=defs().scoringCaps.counter;
+    const makeDraft=(seed,used)=>lanes.map((lane,laneIndex)=>{
+      const pool=heroes.filter(hero=>hero.lanes.includes(lane));
+      for(let offset=0;offset<pool.length;offset++){
+        const hero=pool[(seed*17+laneIndex*23+offset*7)%pool.length];
+        if(!used.has(hero.name)){used.add(hero.name);return {hero:hero.name,lane};}
+      }
+      throw new Error(`${lane} 没有可用于压力测试的唯一英雄`);
+    });
+    for(let seed=1;seed<=36;seed++){
+      const used=new Set(),blue=makeDraft(seed,used),red=makeDraft(seed+41,used),ab=ctx.api().evaluate(blue,red),ba=ctx.api().evaluate(red,blue);
+      finiteTree(ab,`seed-${seed}`);
+      assertion(Math.abs(ab.rawScoreDiff+ba.rawScoreDiff)<1e-8,`种子 ${seed} 蓝红互换不对称`);
+      for(const team of [ab.blue,ab.red]){
+        const groups=team.threatResponse.entries.map(item=>item.group);
+        assertion(new Set(groups).size===groups.length,`种子 ${seed} 存在重复关系组`);
+        assertion(team.scoreBreakdown.counter>=-cap-1e-8&&team.scoreBreakdown.counter<=cap+1e-8,`种子 ${seed} Counter 越界`);
+      }
+    }
+  });
+
+  await runCase(suite,"通用关系不能恢复不受支持的位置",()=>{
+    const result=ctx.api().evaluate(evaluationDraft("阿轲","镜","达摩","后羿","张飞"),evaluationDraft("吕布","赵云","王昭君","公孙离","牛魔"));
+    const ake=result.blue.profiles.find(profile=>profile.hero==="阿轲"),damo=result.blue.profiles.find(profile=>profile.hero==="达摩");
+    assertion(ake.fit.category==="unsupported"&&!ake.fit.hardGatePassed,"阿轲对抗路没有被矩阵与硬门槛共同否决");
+    assertion(damo.fit.category==="unsupported"&&!damo.fit.hardGatePassed,"达摩中路没有被矩阵与硬门槛共同否决");
+    assertion(!result.blue.positionViability.professionalReady,"通用关系错误恢复了绝对位置可用性");
+  });
+
+  await runCase(suite,"报告显示通用关系且没有幽灵规则或非法数值",()=>{
+    const fixture=ctx.reset(),game=fixture.games[0];
+    game.blue.picks=evaluationDraft("芈月","韩信","嬴政","后羿","瑶");game.red.picks=evaluationDraft("关羽","镜","不知火舞","公孙离","鬼谷子");game.stepIndex=20;game.complete=true;
+    ctx.api().replaceState(fixture);ctx.win().showDraftEvaluation();
+    const text=ctx.win().document.querySelector("#modal").textContent;
+    assertion(text.includes("未解决威胁"),"报告没有展示通用威胁—应对关系");
+    assertion(!text.includes("undefined")&&!text.includes("NaN")&&!text.includes("+0.00"),"报告出现非法数值或幽灵规则");
+    ctx.win().closeModal();
+  });
+}
+
 async function legacySuite(ctx,suite){
   const checks=[
     ["原赛训评审测试",()=>ctx.win().runDraftEvaluationTests()],
@@ -452,7 +586,7 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,legacy:legacySuite};
+const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);

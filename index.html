@@ -1984,11 +1984,11 @@ function shortName(name){
 
 /* ===== 赛训评审：可解释战术模型 ===== */
 const EVAL_MODEL = {
-  name:"KPL DraftLab α0.3 · 证据分层版",
+  name:"KPL DraftLab α0.4 · 威胁应对版",
   target:"双方选手均具备 KPL 级执行能力时的 BP 结构性胜算",
   dataWindow:"S44（2026-06-25）为版本基线；KPL夏季赛165局优先，KPL春季赛436局、KGL春季赛587局与挑战者杯188局补充样本",
-  updated:"2026-07-13",
-  schemaVersion:3
+  updated:"2026-07-18",
+  schemaVersion:4
 };
 /* 数据层只保存可追溯事实。职业统计状态区分 exact、observedZero、notImported 与 unavailable，不用热度代替机制判断。 */
 const EVAL_DATA_SOURCES=[
@@ -2001,7 +2001,7 @@ const EVAL_DATA_SOURCES=[
   {id:"hero-mechanics",sourceName:"王者荣耀官方英雄资料与技能说明（经Liquipedia英雄页交叉核对）",sourceType:"official",sourceUrl:"https://liquipedia.net/honorofkings/Portal%3AHeroes",collectedAt:"2026-07-13",dataStart:"2026-01-01",dataEnd:"2026-07-13",patch:"S44",segment:"mechanics",sampleSize:null,reliability:.82,note:"详细机制只对首批条件化英雄完成逐项复核；其余英雄沿用人工战术标签并降低置信度。"}
 ];
 const PATCH_CONTEXT={patch:"S44",name:"不拘命格",effectiveAt:"2026-06-25",evaluatedAt:"2026-07-13",previousPatchWeight:.46,currentPatchWeight:1,note:"夏季赛数据跨越S43与S44；S44上线前样本自动降权。"};
-const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
+const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
 
 function proStat(picks,wins,bans,games,extra={}){return {picks,wins,losses:picks-wins,bans,games,sourceId:"kpl-summer-2026",patch:"S43→S44",...extra};}
 const PRO_HERO_STATS={
@@ -2478,6 +2478,111 @@ function computeTeamDutyAudit(profiles){
   return {duties,resourceConflict,levelConflict,executionDifficulty,highEconomy,damageMix:{physical,magic,mixed},missingDuties};
 }
 
+/* 通用威胁—应对只处理敌我之间尚未解决的关系，不重复奖励已经进入基础分的绝对职责。 */
+const INTERACTION_METRIC_KEYS=["mobility","rangePressure","zoneControl","followUp","engageDepth","controlDepth","carrySafety","carryExposure"];
+const THREAT_RESPONSE_METRIC_KEYS=[...new Set([...Object.keys(TEAM_DUTY_AUDIT.labels),...INTERACTION_METRIC_KEYS])];
+const THREAT_RESPONSE_RULES=[
+  {id:"dive-backline",label:"多点突进与切后",group:"entry-pressure",threat:{weights:{backlineThreat:.35,engage:.2,control:.15,mobility:.2,engageDepth:.1},trigger:6},response:{weights:{protection:.25,counterEngage:.25,frontLine:.15,control:.15,carrySafety:.2},gapTolerance:.35},exposure:{weights:{carryExposure:1},floor:4},maxPenalty:1.15,evidence:{sourceIds:["hero-mechanics"],confidence:.78}},
+  {id:"control-entry-chain",label:"强开控制链",group:"entry-pressure",threat:{weights:{controlDepth:.4,engage:.25,followUp:.2,burst:.15},trigger:6.2},response:{weights:{counterEngage:.3,protection:.25,carrySafety:.2,sustain:.1,frontLine:.15},gapTolerance:.3},exposure:{weights:{carryExposure:1},floor:4},maxPenalty:1.05,evidence:{sourceIds:["hero-mechanics"],confidence:.76}},
+  {id:"poke-siege",label:"长手消耗与阵地压制",group:"space-control",threat:{weights:{poke:.3,waveClear:.2,rangePressure:.3,zoneControl:.2},trigger:5.9},response:{weights:{engage:.25,mobility:.2,sustain:.2,waveClear:.2,backlineThreat:.15},gapTolerance:.4},maxPenalty:1.05,evidence:{sourceIds:["hero-mechanics"],confidence:.75}},
+  {id:"durable-frontline",label:"前排持续战",group:"front-to-back",threat:{weights:{frontLine:.25,sustain:.2,protection:.15,sustainedDamage:.2,control:.2},trigger:6},response:{weights:{tankDamage:.35,sustainedDamage:.3,control:.15,sideLane:.1,objectiveControl:.1},gapTolerance:.35},maxPenalty:.95,evidence:{sourceIds:["hero-mechanics"],confidence:.74}},
+  {id:"split-map-pressure",label:"边线分带牵制",group:"map-pressure",threat:{weights:{splitPush:.3,sideLane:.25,mobility:.25,waveClear:.2},trigger:6.1},response:{weights:{sideLane:.25,waveClear:.25,mobility:.2,engage:.15,objectiveControl:.15},gapTolerance:.35},maxPenalty:.85,evidence:{sourceIds:["hero-mechanics"],confidence:.72}},
+  {id:"vision-pickoff",label:"视野抓单压力",group:"pick-pressure",threat:{weights:{burst:.2,backlineThreat:.25,visionPressure:.2,control:.15,mobility:.2},trigger:6},response:{weights:{visionPressure:.2,protection:.25,frontLine:.15,waveClear:.15,mobility:.1,counterEngage:.15},gapTolerance:.35},maxPenalty:.9,evidence:{sourceIds:["hero-mechanics"],confidence:.73}}
+];
+
+function profileInteractionMetric(profile,key){
+  const m=profile.mechanics;
+  const direct={
+    mobility:m.macro.mobility,rangePressure:avgValues([m.lane.range,m.damage.poke]),zoneControl:m.teamfight.zoneControl,followUp:m.teamfight.followUp,
+    engageDepth:avgValues([m.teamfight.engage,m.macro.mobility,m.teamfight.followUp]),controlDepth:avgValues([m.teamfight.control,m.teamfight.engage,m.teamfight.followUp]),
+    carrySafety:avgValues([m.lane.antiDive,m.macro.mobility,m.execution.consistency]),carryExposure:avgValues([m.economy.goldDemand,10-m.lane.antiDive,10-m.macro.mobility]),
+    protection:m.teamfight.peel,counterEngage:m.teamfight.counterEngage,frontLine:m.teamfight.frontLine,control:m.teamfight.control,engage:m.teamfight.engage,
+    sustain:m.lane.sustain,waveClear:m.lane.waveClear,backlineThreat:m.damage.backlineThreat,burst:m.damage.burst,poke:m.damage.poke,
+    sustainedDamage:m.damage.sustained,tankDamage:m.damage.tankDamage,sideLane:avgValues([m.lane.waveClear,m.macro.splitPush,m.lane.sustain]),
+    objectiveControl:avgValues([m.jungle.objectiveSpeed,m.macro.objectiveSetup,m.teamfight.frontLine]),visionPressure:m.macro.visionPressure,splitPush:m.macro.splitPush
+  };
+  return Number(direct[key]);
+}
+function computeInteractionMetrics(profiles){
+  const metrics={},contributors={};
+  const cores=[...profiles].sort((a,b)=>b.mechanics.economy.goldDemand-a.mechanics.economy.goldDemand||a.hero.localeCompare(b.hero)).slice(0,2);
+  for(const key of INTERACTION_METRIC_KEYS){
+    const pool=key==="carrySafety"||key==="carryExposure"?cores:profiles;
+    const ranked=pool.map(profile=>({hero:profile.hero,value:profileInteractionMetric(profile,key)})).filter(item=>Number.isFinite(item.value)).sort((a,b)=>b.value-a.value||a.hero.localeCompare(b.hero));
+    const selected=key==="controlDepth"?ranked.slice(0,3):ranked.slice(0,2);
+    metrics[key]=clamp(avgValues(selected.map(item=>item.value)));
+    contributors[key]=selected.map(item=>item.hero);
+  }
+  return {metrics,contributors};
+}
+function sideInteractionMetric(side,key){
+  const duty=Number(side?.audit?.duties?.[key]);
+  if(Number.isFinite(duty))return duty;
+  const metric=Number(side?.interaction?.metrics?.[key]);
+  if(Number.isFinite(metric))return metric;
+  throw new Error(`通用威胁规则引用未知或非数值指标：${key}`);
+}
+function weightedInteractionMetric(side,weights){
+  const entries=Object.entries(weights||{}),weightSum=entries.reduce((sum,[,weight])=>sum+Number(weight),0);
+  if(!entries.length||!Number.isFinite(weightSum)||weightSum<=0)throw new Error("通用威胁规则权重无效");
+  return entries.reduce((sum,[key,weight])=>sum+sideInteractionMetric(side,key)*Number(weight),0)/weightSum;
+}
+function interactionProviders(side,weights){
+  return (side?.profiles||[]).map(profile=>({hero:profile.hero,value:Object.entries(weights||{}).reduce((sum,[key,weight])=>{
+    const value=profileInteractionMetric(profile,key);return sum+(Number.isFinite(value)?value*Number(weight):0);
+  },0)})).sort((a,b)=>b.value-a.value||a.hero.localeCompare(b.hero)).slice(0,2).map(item=>item.hero);
+}
+function auditThreatResponseRules(rules=THREAT_RESPONSE_RULES){
+  const errors=[],ids=new Set(),allowed=new Set(THREAT_RESPONSE_METRIC_KEYS),sourceIds=new Set(EVAL_DATA_SOURCES.map(source=>source.id));
+  const checkWeights=(rule,label,weights)=>{
+    const entries=Object.entries(weights||{}),sum=entries.reduce((total,[key,value])=>{
+      if(!allowed.has(key))errors.push(`${rule.id}.${label} 使用未知指标 ${key}`);
+      if(!Number.isFinite(value)||value<=0)errors.push(`${rule.id}.${label}.${key} 权重无效`);
+      return total+Number(value||0);
+    },0);
+    if(!entries.length||Math.abs(sum-1)>.0001)errors.push(`${rule.id}.${label} 权重和必须为1，当前 ${sum}`);
+  };
+  for(const rule of rules){
+    if(!rule?.id||ids.has(rule.id))errors.push(`规则 ID 缺失或重复：${rule?.id||"空"}`);else ids.add(rule.id);
+    if(!rule?.label||!rule?.group)errors.push(`${rule?.id||"未知规则"} 缺少 label 或 group`);
+    if("hero" in rule||"heroesAny" in rule||"heroesAll" in rule)errors.push(`${rule.id} 不得包含英雄名条件`);
+    checkWeights(rule,"threat",rule?.threat?.weights);checkWeights(rule,"response",rule?.response?.weights);
+    if(rule.exposure)checkWeights(rule,"exposure",rule.exposure.weights);
+    if(!Number.isFinite(rule?.threat?.trigger)||rule.threat.trigger<0||rule.threat.trigger>=10)errors.push(`${rule.id} trigger 无效`);
+    if(!Number.isFinite(rule?.response?.gapTolerance)||rule.response.gapTolerance<0||rule.response.gapTolerance>3)errors.push(`${rule.id} gapTolerance 无效`);
+    if(!Number.isFinite(rule?.maxPenalty)||rule.maxPenalty<=0||rule.maxPenalty>SCORING_CAPS.counter)errors.push(`${rule.id} maxPenalty 无效`);
+    if(!Number.isFinite(rule?.evidence?.confidence)||rule.evidence.confidence<0||rule.evidence.confidence>1)errors.push(`${rule.id} evidence.confidence 无效`);
+    for(const id of rule?.evidence?.sourceIds||[])if(!sourceIds.has(id))errors.push(`${rule.id} 引用未知证据源 ${id}`);
+  }
+  return {passed:errors.length===0,errors,ruleCount:rules.length,groupCount:new Set(rules.map(rule=>rule.group)).size};
+}
+const THREAT_RESPONSE_RULE_AUDIT=auditThreatResponseRules();
+function evaluateThreatResponses(ally,enemy,existingCounter=0){
+  if(!THREAT_RESPONSE_RULE_AUDIT.passed)throw new Error(`通用威胁规则配置错误：${THREAT_RESPONSE_RULE_AUDIT.errors.join("；")}`);
+  const candidates=[];
+  for(const rule of THREAT_RESPONSE_RULES){
+    const threat=weightedInteractionMetric(enemy,rule.threat.weights);
+    if(threat<rule.threat.trigger)continue;
+    const response=weightedInteractionMetric(ally,rule.response.weights),gap=Math.max(0,threat-response-rule.response.gapTolerance);
+    const threatIntensity=clamp((threat-rule.threat.trigger)/Math.max(.01,10-rule.threat.trigger),0,1),gapSeverity=clamp(gap/3,0,1);
+    const exposure=rule.exposure?weightedInteractionMetric(ally,rule.exposure.weights):null;
+    const exposureFactor=rule.exposure?.floor!=null ? .55+.45*clamp((exposure-rule.exposure.floor)/Math.max(.01,10-rule.exposure.floor),0,1) : 1;
+    const severity=clamp(threatIntensity*gapSeverity*exposureFactor,0,1),rawPenalty=-rule.maxPenalty*severity*rule.evidence.confidence;
+    candidates.push({id:rule.id,label:rule.label,group:rule.group,threat,response,gap,severity,rawPenalty,penalty:rawPenalty,status:rawPenalty<-.005?"未解决":"已应对",threatProviders:interactionProviders(enemy,rule.threat.weights),responseProviders:interactionProviders(ally,rule.response.weights),evidence:rule.evidence});
+  }
+  const selected=[];
+  for(const group of [...new Set(candidates.map(item=>item.group))].sort()){
+    const options=candidates.filter(item=>item.group===group).sort((a,b)=>a.rawPenalty-b.rawPenalty||b.threat-a.threat||a.id.localeCompare(b.id));
+    if(options[0])selected.push(options[0]);
+  }
+  const rawTotal=selected.reduce((sum,item)=>sum+item.rawPenalty,0),bounded=Math.max(-SCORING_CAPS.threatResponse,rawTotal);
+  const safeExisting=clamp(Number(existingCounter)||0,-SCORING_CAPS.counter,SCORING_CAPS.counter),appliedTotal=clamp(safeExisting+bounded,-SCORING_CAPS.counter,SCORING_CAPS.counter)-safeExisting;
+  const scale=rawTotal<0?clamp(appliedTotal/rawTotal,0,1):0;
+  const diagnostics=selected.map(item=>({...item,penalty:item.rawPenalty*scale,status:item.rawPenalty*scale<-.005?"未解决":"已应对"}));
+  const entries=diagnostics.filter(item=>item.penalty<-.005);
+  return {total:entries.reduce((sum,item)=>sum+item.penalty,0),rawTotal,scale,entries,diagnostics,schemaAudit:THREAT_RESPONSE_RULE_AUDIT};
+}
+
 const MATCHUP_RULES=[
   {id:"zhuangzhou-vs-heavy-control",hero:"庄周",lanes:["roam","top"],channel:"counter",stackGroup:"cleanse-counter",evidence:{sourceIds:["hero-mechanics","ladder-public-20260711"],confidence:.84},conditions:{enemy:{min:{control:6.35,engage:5.7}},ally:{min:{sustainedDamage:5.35}}},effects:{scoreAdjust:1.4,confidenceAdjust:1,dimensions:{resilience:1.1,teamfight:.8}},explanation:"敌方依赖连续控制完成进场，庄周的群体解控能直接破坏控制链。"},
   {id:"zhaohuai-projectile-counter",hero:"赵怀真",lanes:["top","jungle","roam"],channel:"counter",stackGroup:"projectile-counter",evidence:{sourceIds:["hero-mechanics","kpl-summer-2026"],confidence:.78},conditions:{enemy:{min:{projectilePressure:5.6,backlineThreat:5.6}}},effects:{scoreAdjust:1.05,confidenceAdjust:.5,dimensions:{resilience:.8,teamfight:.6}},explanation:"敌方弹道与正面输出占比较高，赵怀真的招架和飞行物处理提高反开价值。"},
@@ -2494,12 +2599,42 @@ const COMPOSITION_RULES=[
   {id:"arli-jungle-supported",hero:"公孙离",lanes:["jungle"],channel:"synergy",stackGroup:"arli-jungle",evidence:{sourceIds:["hero-mechanics","ladder-public-20260711"],confidence:.46},conditions:{ally:{min:{frontLine:5.25,engage:5.15,waveClear:5.6,sustainedDamage:6,objectiveControl:5.15},max:{resourceConflict:5.8}}},effects:{scoreAdjust:.45,confidenceAdjust:-2,dimensions:{tempo:.35,pickoff:.35}},explanation:"阵容补足前排、清线、持续输出和资源职责，公孙离打野保留高执行要求但不再承担固定重罚。"}
 ];
 const CONDITIONAL_PICK_RULES=[...MATCHUP_RULES,...COMPOSITION_RULES];
-function sideValue(side,key){return key==="resourceConflict"?side.audit.resourceConflict:key==="levelConflict"?side.audit.levelConflict:key==="executionDifficulty"?side.audit.executionDifficulty:Number(side.audit.duties[key]??0);}
+const CONDITIONAL_METRIC_KEYS=new Set([...Object.keys(TEAM_DUTY_AUDIT.labels),"resourceConflict","levelConflict","executionDifficulty"]);
+function auditConditionalPickRules(rules=CONDITIONAL_PICK_RULES){
+  const errors=[],ids=new Set(),dimensionKeys=new Set(DIMENSIONS.map(([key])=>key)),sourceIds=new Set(EVAL_DATA_SOURCES.map(source=>source.id));
+  const checkCondition=(rule,label,condition)=>{
+    for(const kind of ["min","max"])for(const [key,value] of Object.entries(condition?.[kind]||{})){
+      if(!CONDITIONAL_METRIC_KEYS.has(key))errors.push(`${rule.id}.${label}.${kind} 使用未知指标 ${key}`);
+      if(!Number.isFinite(value))errors.push(`${rule.id}.${label}.${kind}.${key} 不是有限数值`);
+    }
+    for(const key of new Set([...Object.keys(condition?.min||{}),...Object.keys(condition?.max||{})]))if(key in (condition?.min||{})&&key in (condition?.max||{})&&condition.min[key]>condition.max[key])errors.push(`${rule.id}.${label}.${key} 的 min 大于 max`);
+  };
+  for(const rule of rules){
+    if(!rule?.id||ids.has(rule.id))errors.push(`条件规则 ID 缺失或重复：${rule?.id||"空"}`);else ids.add(rule.id);
+    if(!["synergy","counter"].includes(rule.channel))errors.push(`${rule.id} channel 无效`);
+    if(!rule.stackGroup)errors.push(`${rule.id} 缺少 stackGroup`);
+    if(!heroByName(rule.hero))errors.push(`${rule.id} 引用未知英雄 ${rule.hero}`);
+    if((rule.lanes||[]).some(lane=>!POSITION_KEYS.includes(lane)))errors.push(`${rule.id} 引用未知分路`);
+    if(!Number.isFinite(rule?.effects?.scoreAdjust))errors.push(`${rule.id} scoreAdjust 无效`);
+    if(rule.effects?.confidenceAdjust!=null&&!Number.isFinite(rule.effects.confidenceAdjust))errors.push(`${rule.id} confidenceAdjust 无效`);
+    for(const [key,value] of Object.entries(rule.effects?.dimensions||{})){if(!dimensionKeys.has(key))errors.push(`${rule.id} 使用未知维度 ${key}`);if(!Number.isFinite(value))errors.push(`${rule.id}.${key} 维度修正无效`);}
+    checkCondition(rule,"ally",rule.conditions?.ally);checkCondition(rule,"enemy",rule.conditions?.enemy);
+    for(const group of rule.conditions?.all||[]){checkCondition(rule,"all.ally",group.ally);checkCondition(rule,"all.enemy",group.enemy);}
+    for(const group of rule.conditions?.any||[]){checkCondition(rule,"any.ally",group.ally);checkCondition(rule,"any.enemy",group.enemy);}
+    for(const id of rule.evidence?.sourceIds||[])if(!sourceIds.has(id))errors.push(`${rule.id} 引用未知证据源 ${id}`);
+  }
+  return {passed:errors.length===0,errors,ruleCount:rules.length};
+}
+const CONDITIONAL_RULE_AUDIT=auditConditionalPickRules();
+function sideValue(side,key){
+  const value=key==="resourceConflict"?side?.audit?.resourceConflict:key==="levelConflict"?side?.audit?.levelConflict:key==="executionDifficulty"?side?.audit?.executionDifficulty:side?.audit?.duties?.[key];
+  return Number.isFinite(Number(value))?Number(value):NaN;
+}
 function sideHasTags(side,tags,all=false){const present=new Set(side.profiles.flatMap(p=>p.tags||[]));return all?tags.every(tag=>present.has(tag)):tags.some(tag=>present.has(tag));}
 function sideConditionMatches(condition,side){
   if(!condition)return true;
-  for(const [key,min] of Object.entries(condition.min||{}))if(sideValue(side,key)<min)return false;
-  for(const [key,max] of Object.entries(condition.max||{}))if(sideValue(side,key)>max)return false;
+  for(const [key,min] of Object.entries(condition.min||{})){const value=sideValue(side,key);if(!Number.isFinite(value)||value<min)return false;}
+  for(const [key,max] of Object.entries(condition.max||{})){const value=sideValue(side,key);if(!Number.isFinite(value)||value>max)return false;}
   const heroes=side.profiles.map(p=>p.hero);
   if(condition.heroesAny&&!condition.heroesAny.some(name=>heroes.includes(name)))return false;
   if(condition.heroesAll&&!condition.heroesAll.every(name=>heroes.includes(name)))return false;
@@ -2517,22 +2652,31 @@ function ruleMatches(rule,heroProfile,ally,enemy){
   return true;
 }
 function applyConditionalRules(ally,enemy){
-  const triggered=[],stacked=new Set(),heroPositive=new Map(),channels={synergy:0,counter:0},dimensionAdjust={};let confidenceAdjust=0;
-  for(const profile of ally.profiles){
-    for(const rule of CONDITIONAL_PICK_RULES){
-      if(stacked.has(rule.stackGroup)||!ruleMatches(rule,profile,ally,enemy))continue;
-      let value=clamp(Number(rule.effects?.scoreAdjust)||0,-SCORING_CAPS.singleRule,SCORING_CAPS.singleRule);
-      if(value>0){
-        const heroRoom=SCORING_CAPS.singleHeroRules-(heroPositive.get(profile.hero)||0),channelCap=rule.channel==="counter"?SCORING_CAPS.counter:SCORING_CAPS.teamSynergy;
-        value=Math.max(0,Math.min(value,heroRoom,channelCap-channels[rule.channel]));heroPositive.set(profile.hero,(heroPositive.get(profile.hero)||0)+value);
-      }
-      channels[rule.channel]=(channels[rule.channel]||0)+value;
-      confidenceAdjust+=Number(rule.effects?.confidenceAdjust)||0;
-      for(const [key,delta] of Object.entries(rule.effects?.dimensions||{}))dimensionAdjust[key]=(dimensionAdjust[key]||0)+delta;
-      triggered.push({...rule,scoreAdjust:value,hero:profile.hero,lane:profile.lane});stacked.add(rule.stackGroup);
-    }
+  if(!CONDITIONAL_RULE_AUDIT.passed)throw new Error(`条件化规则配置错误：${CONDITIONAL_RULE_AUDIT.errors.join("；")}`);
+  const matched=[];
+  for(const profile of ally.profiles)for(const rule of CONDITIONAL_PICK_RULES)if(ruleMatches(rule,profile,ally,enemy))matched.push({rule,profile,raw:clamp(Number(rule.effects.scoreAdjust),-SCORING_CAPS.singleRule,SCORING_CAPS.singleRule)});
+  const selected=[];
+  for(const group of [...new Set(matched.map(item=>item.rule.stackGroup))].sort()){
+    const options=matched.filter(item=>item.rule.stackGroup===group).sort((a,b)=>Math.abs(b.raw)-Math.abs(a.raw)||(b.rule.evidence?.confidence||0)-(a.rule.evidence?.confidence||0)||a.rule.id.localeCompare(b.rule.id)||a.profile.hero.localeCompare(b.profile.hero));
+    if(options[0])selected.push(options[0]);
   }
-  return {triggered,channels,dimensionAdjust,total:channels.synergy+channels.counter,confidenceAdjust:clamp(confidenceAdjust,-8,4)};
+  const heroPositiveTotals={};
+  for(const item of selected)if(item.raw>0)heroPositiveTotals[item.profile.hero]=(heroPositiveTotals[item.profile.hero]||0)+item.raw;
+  for(const item of selected)item.heroScale=item.raw>0?Math.min(1,SCORING_CAPS.singleHeroRules/Math.max(.0001,heroPositiveTotals[item.profile.hero])):1;
+  const channelTotals={synergy:{positive:0,negative:0},counter:{positive:0,negative:0}};
+  for(const item of selected){const preliminary=item.raw*item.heroScale;if(preliminary>=0)channelTotals[item.rule.channel].positive+=preliminary;else channelTotals[item.rule.channel].negative+=Math.abs(preliminary);}
+  const channelScales={};
+  for(const channel of ["synergy","counter"]){const cap=channel==="counter"?SCORING_CAPS.counter:SCORING_CAPS.teamSynergy;channelScales[channel]={positive:Math.min(1,cap/Math.max(.0001,channelTotals[channel].positive)),negative:Math.min(1,cap/Math.max(.0001,channelTotals[channel].negative))};}
+  const triggered=[],channels={synergy:0,counter:0},dimensionAdjust={};let confidenceAdjust=0;
+  for(const item of selected){
+    const preliminary=item.raw*item.heroScale,scale=item.heroScale*(preliminary>=0?channelScales[item.rule.channel].positive:channelScales[item.rule.channel].negative),value=item.raw*scale;
+    if(Math.abs(value)<.000001)continue;
+    channels[item.rule.channel]+=value;
+    confidenceAdjust+=(Number(item.rule.effects.confidenceAdjust)||0)*scale;
+    for(const [key,delta] of Object.entries(item.rule.effects.dimensions||{}))dimensionAdjust[key]=(dimensionAdjust[key]||0)+delta*scale;
+    triggered.push({...item.rule,rawScoreAdjust:item.raw,scoreAdjust:value,effectScale:scale,hero:item.profile.hero,lane:item.profile.lane});
+  }
+  return {triggered,channels,dimensionAdjust,total:channels.synergy+channels.counter,confidenceAdjust:clamp(confidenceAdjust,-8,4),schemaAudit:CONDITIONAL_RULE_AUDIT};
 }
 
 function auditStructure(audit,profiles){
@@ -2564,8 +2708,9 @@ function teamDimensions(audit){const d=audit.duties;return {
   objective:avgValues([d.objectiveControl,d.sustainedDamage,d.frontLine,d.control])*10,
   resilience:avgValues([d.frontLine,d.protection,d.counterEngage,d.sustain])*10
 };}
-function weightedPower(t){const w={lane:.1,tempo:.17,teamfight:.21,poke:.09,pickoff:.1,scaling:.13,objective:.11,resilience:.09};return Object.entries(w).reduce((s,[k,v])=>s+t.dims[k]*v,0);}
-function buildTeamShell(team,picks){const profiles=picks.map(pick=>heroTacticalProfile(pick));return {team,profiles,audit:computeTeamDutyAudit(profiles)};}
+const TEAM_DIMENSION_WEIGHTS={lane:.1,tempo:.17,teamfight:.21,poke:.09,pickoff:.1,scaling:.13,objective:.11,resilience:.09};
+function weightedPower(t){return Object.entries(TEAM_DIMENSION_WEIGHTS).reduce((sum,[key,weight])=>sum+t.dims[key]*weight,0);}
+function buildTeamShell(team,picks){const profiles=picks.map(pick=>heroTacticalProfile(pick)),audit=computeTeamDutyAudit(profiles);return {team,profiles,audit,interaction:computeInteractionMetrics(profiles)};}
 function summarizePositionViability(profiles){
   const unsupported=profiles.filter(p=>p.fit.category==="unsupported"),experimental=profiles.filter(p=>p.fit.category==="experimental"),conditional=profiles.filter(p=>p.fit.category==="conditionalFlex"),gateFailures=profiles.filter(p=>!p.fit.hardGatePassed);
   const failedHardGates=[...new Set(gateFailures.flatMap(p=>p.fit.failedHardGates||[]))];
@@ -2575,21 +2720,22 @@ function summarizePositionViability(profiles){
 function aggregateTeam(team,picks=currentGame()[team].picks,enemyPicks=currentGame()[team==="blue"?"red":"blue"].picks,prepared={}){
   const rawAlly=prepared.ally||buildTeamShell(team,picks),rawEnemy=prepared.enemy||buildTeamShell(team==="blue"?"red":"blue",enemyPicks);
   const profiles=picks.map(pick=>heroTacticalProfile(pick,{allyAudit:rawAlly.audit,enemyAudit:rawEnemy.audit}));
-  const ally={team,profiles,audit:computeTeamDutyAudit(profiles)},enemy={...rawEnemy};
-  const rules=applyConditionalRules(ally,enemy),dims=teamDimensions(ally.audit);
+  const ally={team,profiles,audit:computeTeamDutyAudit(profiles),interaction:computeInteractionMetrics(profiles)},enemy={...rawEnemy};
+  const rules=applyConditionalRules(ally,enemy),threatResponse=evaluateThreatResponses(ally,enemy,rules.channels.counter),baseDims=teamDimensions(ally.audit),dims={...baseDims};
   for(const [key,delta] of Object.entries(rules.dimensionAdjust))if(key in dims)dims[key]=clamp(dims[key]+delta,25,92);
   for(const key of Object.keys(dims))dims[key]=clamp(dims[key],25,92);
   const structural=auditStructure(ally.audit,profiles);
   const laneAdjust=clamp(profiles.reduce((sum,p)=>sum+p.fit.scoreAdjust,0),-9,SCORING_CAPS.flexBenefit),priorAdjust=clamp(profiles.reduce((sum,p)=>sum+p.meta.adj,0),-2,SCORING_CAPS.versionPrior);
   const mechanicsAdjust=clamp((Math.max(...Object.values(ally.audit.duties))-6.5)*.24,-.5,1),ladderAdjust=0;
-  const scoreBreakdown={baseStructure:weightedPower({dims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
+  /* 条件规则的维度修正只解释战术方向；规则标量只在账本计一次，避免维度与 scoreAdjust 双重计分。 */
+  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
   const powerAdjust=Object.entries(scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0),finalScore=scoreBreakdown.baseStructure+powerAdjust;
   const mechanicCoverage=avgValues(profiles.map(p=>p.mechanics.evidence.confidence)),proCoverage=profiles.filter(p=>p.meta.professional.status==="exact").length/5,laneCoverage=avgValues(profiles.map(p=>p.fit.evidenceScore/100)),ladderCoverage=avgValues(profiles.map(p=>p.meta.ladder.confidence||0));
   const positionConfidenceAdjust=clamp(profiles.reduce((sum,p)=>sum+Math.min(0,p.fit.confidenceAdjust),0)*.45,-8,0),confidenceCorrection=clamp(positionConfidenceAdjust+rules.confidenceAdjust,-10,4);
   scoreBreakdown.confidenceCorrection=confidenceCorrection;
   const confidence=clamp(43+mechanicCoverage*22+proCoverage*11+laneCoverage*12+ladderCoverage*4+confidenceCorrection,38,90);
   const avg={early:average(profiles,"early"),mid:average(profiles,"midgame"),late:average(profiles,"late"),engage:ally.audit.duties.engage,counter:ally.audit.duties.counterEngage,poke:ally.audit.duties.poke,reach:ally.audit.duties.backlineThreat,protect:ally.audit.duties.protection,front:ally.audit.duties.frontLine,control:ally.audit.duties.control,dps:ally.audit.duties.sustainedDamage},positionViability=summarizePositionViability(profiles);
-  return {team,profiles,audit:ally.audit,dims,notes:structural.notes,critical:structural.critical,rules,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
+  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
 }
 function probabilityFromRawDiff(rawScoreDiff){
   const rawStructuralProbability=clamp(50+Math.tanh(rawScoreDiff/PROBABILITY_CALIBRATION.scale)*PROBABILITY_CALIBRATION.amplitude,PROBABILITY_CALIBRATION.min,PROBABILITY_CALIBRATION.max);
@@ -2639,7 +2785,14 @@ function crossExamination(a,winner){
   if(!lose.critical.length)lines.push((blueReady&&redReady)?`弱势主要来自多项指标的小幅累积差；${loserName}仍有完整阵容逻辑。`:`相对评分没有消除绝对职业可行性缺口。`);
   return lines;
 }
-function ruleLines(team){return team.rules.triggered.length?team.rules.triggered.map(rule=>`${rule.hero}｜${rule.explanation}（${rule.scoreAdjust>=0?"+":""}${rule.scoreAdjust.toFixed(2)}）`):["没有触发需要额外计分的条件化规则。"] ;}
+function ruleLines(team){
+  const conditional=team.rules.triggered.map(rule=>`${rule.hero}｜${rule.explanation}（${rule.scoreAdjust>=0?"+":""}${rule.scoreAdjust.toFixed(2)}）`);
+  const relational=(team.threatResponse?.entries||[]).map(item=>{
+    const threat=item.threatProviders.length?item.threatProviders.join("、"):"敌方整体机制",response=item.responseProviders.length?item.responseProviders.join("、"):"本方整体机制";
+    return `未解决威胁｜${item.label}：敌方压力 ${item.threat.toFixed(1)}，本方应对 ${item.response.toFixed(1)}；威胁来源 ${threat}，主要应对 ${response}（${item.penalty.toFixed(2)}）`;
+  });
+  return conditional.length||relational.length?[...conditional,...relational]:["没有触发需要额外计分的条件化规则或未解决威胁。"];
+}
 function laneFitLines(team){return team.profiles.map(p=>{const matrixLabel=MATRIX_CATEGORY_LABELS[p.fit.matrixCategory]||p.fit.matrixCategory,dynamicLabel=p.fit.label,categoryText=matrixLabel===dynamicLabel?matrixLabel:`${matrixLabel} → ${dynamicLabel}`,gate=p.fit.hardGatePassed?"硬门槛通过":`硬门槛失败（${[...new Set(p.fit.failedHardGates||[])].join("、")}）`,risk=p.fit.hardGatePassed?(p.fit.category==="standard"||p.fit.category==="establishedFlex"?"核心职责通过":(p.fit.matrixEvidence?.note||"需要阵容补偿")):gate;return `${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}：${categoryText}；${risk}；证据 ${Math.round(p.fit.evidenceScore)} / 100，置信度修正 ${p.fit.confidenceAdjust>=0?"+":""}${p.fit.confidenceAdjust}。`;});}
 function dutyLines(team){const d=team.audit.duties,missing=new Set(team.audit.missingDuties);return Object.entries(TEAM_DUTY_AUDIT.labels).filter(([key])=>key in d&&key!=="projectilePressure").map(([key,label])=>`${missing.has(key)?"缺口":"完成"}｜${label} ${d[key].toFixed(1)}`);}
 function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正",confidenceCorrection:"置信度修正（百分点）"};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${b>=0&&key!=="baseStructure"?"+":""}${b.toFixed(1)}</td><td>${label}</td><td>${r>=0&&key!=="baseStructure"?"+":""}${r.toFixed(1)}</td></tr>`;}).join("");}
@@ -2651,7 +2804,7 @@ function showDraftEvaluation(){
   const winner=a.blueProb>=50?"blue":"red",verdict=verdictText(a.blueProb,winner),interrogation=crossExamination(a,winner);
   const rows=DIMENSIONS.map(([key,label])=>{const b=Math.round(blue.dims[key]),r=Math.round(red.dims[key]);return `<tr><td class="${b>r?"scoreWin":b<r?"scoreLose":""}">${b}</td><td>${label}</td><td class="${r>b?"scoreWin":r<b?"scoreLose":""}">${r}</td></tr>`;}).join("");
   const heroLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}·${LANE_MAP[p.lane].short}`).join(" / "),metaLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}：${p.meta.tier}${p.meta.adj?`（${p.meta.adj>0?"+":""}${p.meta.adj.toFixed(2)}）`:""}`).join("　");
-  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
+  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
   const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}降低置信度；${p.meta.note}`)];
   const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"结构胜算":"结构倾向";
   openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
@@ -2666,7 +2819,7 @@ function showDraftEvaluation(){
       <section class="reportCard"><h3>决定 BP 倾向的核心理由</h3><ul>${reasons.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>阵容职责审计 · ${escapeText(teamLabel("blue"))}</h3><ul>${dutyLines(blue).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>阵容职责审计 · ${escapeText(teamLabel("red"))}</h3><ul>${dutyLines(red).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
-      <section class="reportCard"><h3>条件化体系与 Counter</h3><ul>${[...ruleLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...ruleLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
+      <section class="reportCard"><h3>条件化体系与通用 Counter</h3><ul>${[...ruleLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...ruleLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>非常规分路判读</h3><ul>${[...laneFitLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...laneFitLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>绝对位置可用性</h3><ul><li>${escapeText(teamLabel("blue"))}：${escapeText(blue.positionViability.absoluteWarning)}</li><li>${escapeText(teamLabel("red"))}：${escapeText(red.positionViability.absoluteWarning)}</li>${a.absoluteWarnings.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>职业版本先验</h3><ul><li>${escapeText(teamLabel("blue"))}：${metaLine(blue)}</li><li>${escapeText(teamLabel("red"))}：${metaLine(red)}</li></ul></section>
@@ -2708,8 +2861,8 @@ window.runDraftEvaluationTests=function(){
   add("Pick顺序不改变最终评价",testPick("廉颇","镜","王昭君","后羿","张飞"),standardEnemy,r=>{const stableCase=tests.find(test=>test.testName==="数值稳定且概率校准");const swapped=evaluateLineups([...stableCase.blue].reverse(),standardEnemy);return Math.abs(r.blueProb-swapped.blueProb)<=1;});
   add("巅峰对决允许双方同英雄",standardEnemy,standardEnemy,r=>Number.isFinite(r.blueProb)&&r.blueProb===50);
   add("数值稳定且概率校准",testPick("廉颇","镜","王昭君","后羿","张飞"),testPick("吕布","赵云","弈星","公孙离","牛魔"),r=>Number.isFinite(r.blueProb)&&Number.isFinite(r.confidence)&&r.blueProb>=20&&r.blueProb<=80&&r.confidence>=38&&r.confidence<=90);
-  add("阿轲对抗路由统一矩阵否决",testPick("阿轲","镜","王昭君","后羿","张飞"),standardEnemy,r=>{const p=r.blue.profiles.find(x=>x.hero==="阿轲");return p.fit.category==="unsupported"&&!p.positionViability;},"阿轲");
-  add("达摩中路由统一矩阵否决",testPick("廉颇","镜","达摩","后羿","张飞"),standardEnemy,r=>{const p=r.blue.profiles.find(x=>x.hero==="达摩");return p.fit.category==="unsupported"&&!p.positionViability;},"达摩");
+  add("阿轲对抗路由统一矩阵否决",testPick("阿轲","镜","王昭君","后羿","张飞"),standardEnemy,r=>{const p=r.blue.profiles.find(x=>x.hero==="阿轲");return p.fit.category==="unsupported"&&!p.fit.hardGatePassed&&!r.blue.positionViability.professionalReady;},"阿轲");
+  add("达摩中路由统一矩阵否决",testPick("廉颇","镜","达摩","后羿","张飞"),standardEnemy,r=>{const p=r.blue.profiles.find(x=>x.hero==="达摩");return p.fit.category==="unsupported"&&!p.fit.hardGatePassed&&!r.blue.positionViability.professionalReady;},"达摩");
   const results=tests.map(test=>{let analysis,error="";try{analysis=evaluateLineups(test.blue,test.red);}catch(e){error=e.message;}
     const focus=analysis&&test.focusHero?analysis.blue.profiles.find(p=>p.hero===test.focusHero):null,passed=Boolean(analysis&&!error&&test.verify(analysis));return {testName:test.testName,passed,blueProbability:analysis?.blueProb??null,confidence:analysis?.confidence??null,triggeredRules:analysis?[...analysis.blue.rules.triggered,...analysis.red.rules.triggered].map(r=>r.id).join(", "):"",laneFitResult:focus?`${focus.fit.category}:${focus.fit.scoreAdjust.toFixed(2)}`:"",scoreBreakdown:analysis?JSON.stringify(analysis.blue.scoreBreakdown):"",explanation:error||focus?.fit.explanation||analysis?.blue.critical[0]||"生产评分函数运行正常"};});
   console.table(results);return {passed:results.filter(x=>x.passed).length,total:results.length,failed:results.filter(x=>!x.passed),results};
@@ -2909,8 +3062,8 @@ window.runPositionMatrixTests=function(){
   assert("每个矩阵单元有证据层",HEROES.every(hero=>POSITION_KEYS.every(lane=>cell(hero.name,lane)?.matrixEvidence?.matrixSource)),"存在无来源单元格");
   assert("每名英雄至少一个常规或成熟位置",HEROES.every(hero=>POSITION_KEYS.some(lane=>["standard","establishedFlex"].includes(cell(hero.name,lane).category))),"存在无主位置英雄");
   assert("硬门槛覆盖五路",POSITION_KEYS.every(lane=>(LANE_HARD_GATES[lane]||[]).length>=3),"有位置硬门槛不足三项");
-  assert("阿轲对抗路失败",fit("阿轲","top").category==="unsupported"&&!fit("阿轲","top").hardGatePassed||fit("阿轲","top").category==="unsupported","阿轲对抗路仍被放行");
-  assert("达摩中路失败",fit("达摩","mid").category==="unsupported"&&!fit("达摩","mid").hardGatePassed||fit("达摩","mid").category==="unsupported","达摩中路仍被放行");
+  assert("阿轲对抗路失败",fit("阿轲","top").category==="unsupported"&&!fit("阿轲","top").hardGatePassed,"阿轲对抗路仍被矩阵或硬门槛放行");
+  assert("达摩中路失败",fit("达摩","mid").category==="unsupported"&&!fit("达摩","mid").hardGatePassed,"达摩中路仍被矩阵或硬门槛放行");
   assert("公孙离发育路为常规位",fit("公孙离","farm").category==="standard");
   assert("公孙离打野不是成熟常规位",["conditionalFlex","experimental"].includes(fit("公孙离","jungle").category));
   assert("赵云打野为常规位",fit("赵云","jungle").category==="standard");
@@ -3230,7 +3383,20 @@ function installTestApi(){
   const clone=value=>JSON.parse(JSON.stringify(value));
   window.__KPL_TEST_API__=Object.freeze({
     snapshot:()=>clone(state),
-    definitions:()=>clone({lanes:LANES,heroes:HEROES,normalSteps:NORMAL_STEPS,peakSteps:PEAK_STEPS,stateVersion:STATE_VERSION}),
+    definitions:()=>clone({
+      lanes:LANES,heroes:HEROES,normalSteps:NORMAL_STEPS,peakSteps:PEAK_STEPS,stateVersion:STATE_VERSION,
+      scoringCaps:SCORING_CAPS,
+      dimensionWeights:TEAM_DIMENSION_WEIGHTS,
+      threatResponseRules:typeof THREAT_RESPONSE_RULES==="undefined"?[]:THREAT_RESPONSE_RULES,
+      threatMetricKeys:typeof THREAT_RESPONSE_METRIC_KEYS==="undefined"?[]:THREAT_RESPONSE_METRIC_KEYS
+    }),
+    evaluate:(bluePicks,redPicks)=>clone(evaluateLineups(clone(bluePicks),clone(redPicks))),
+    threatResponse:(allySide,enemySide,existingCounter=0)=>{
+      if(typeof evaluateThreatResponses!=="function")throw new Error("通用威胁—应对引擎尚未安装");
+      return clone(evaluateThreatResponses(clone(allySide),clone(enemySide),existingCounter));
+    },
+    auditThreatRules:rules=>typeof auditThreatResponseRules==="function"?clone(auditThreatResponseRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["通用威胁—应对规则尚未安装"]},
+    auditConditionalRules:rules=>typeof auditConditionalPickRules==="function"?clone(auditConditionalPickRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["条件化规则审计尚未安装"]},
     uiState:()=>clone({activeFilter,query,editingBan,pendingHero,currentStep:currentStep(),imageMode}),
     status:name=>clone(heroStatus(heroByName(name))),
     errors:()=>clone(TEST_ERRORS),

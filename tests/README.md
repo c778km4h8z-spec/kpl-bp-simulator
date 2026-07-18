@@ -18,6 +18,7 @@ npm run test:bp
 npm run test:data
 npm run test:import
 npm run test:bugbash
+npm run test:evaluation
 ```
 
 - `npm test`：运行全部浏览器回归测试；
@@ -25,5 +26,6 @@ npm run test:bugbash
 - `npm run test:data`：只运行英雄数据与分路筛选测试；
 - `npm run test:import`：只运行导入、导出和旧数据迁移测试；
 - `npm run test:bugbash`：运行快速点击、刷新、筛选、分路和移动尺寸缺陷排查。
+- `npm run test:evaluation`：运行通用威胁—应对、评分账本、位置硬门槛及原有评审回归测试。
 
 失败时，Node TAP 输出会显示“套件｜案例”名称和浏览器断言的错误堆栈。测试页面位于 `tests/browser-runner.html`，只会用 `?test=1` 打开模拟器；普通用户不会获得调试接口。

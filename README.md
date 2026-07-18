@@ -40,9 +40,12 @@ npm run test:bp
 npm run test:data
 npm run test:import
 npm run test:bugbash
+npm run test:evaluation
 ```
 
 完整环境说明和失败排查方法见 `tests/README.md`。测试接口只在 `index.html?test=1` 下安装，普通运行不受影响。
+
+赛训评审 α0.4 新增通用威胁—应对层：按切后、阵地消耗、前排持续战、分带和视野抓单五类关系，只处罚敌方高压且本方未解决的剩余压力；规则 Schema、计分上限、账本闭合和蓝红对称由专项测试持续验证。
 
 ## v2 修改边界：英雄选择大厅
 
