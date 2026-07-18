@@ -10,7 +10,8 @@
     "test:import": "KPL_TEST_SUITE=import node --test tests/regression.test.mjs",
     "test:bugbash": "KPL_TEST_SUITE=bugbash node --test tests/regression.test.mjs",
     "test:evaluation": "KPL_TEST_SUITE=evaluation,legacy node --test tests/regression.test.mjs",
-    "test:ownership": "KPL_TEST_SUITE=ownership,evaluation,legacy node --test tests/regression.test.mjs"
+    "test:ownership": "KPL_TEST_SUITE=ownership,evaluation,legacy node --test tests/regression.test.mjs",
+    "test:phase": "KPL_TEST_SUITE=phase,evaluation,ownership,legacy node --test tests/regression.test.mjs"
   },
   "engines": {
     "node": ">=20"

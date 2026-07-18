@@ -302,6 +302,15 @@ async function modeSuite(ctx,suite){
     assertion(!ctx.status("小乔").disabled,"巅峰对决不允许双方使用同一英雄");
   });
 
+  await runCase(suite,"巅峰对决不保留元流家族互斥",()=>{
+    ctx.reset();const fixture=ctx.state();fixture.gameIndex=6;ctx.api().replaceState(fixture);
+    ctx.choose("元流之子(坦克)");
+    assertion(ctx.state().games[6].blue.picks[0].hero==="元流之子(坦克)","巅峰对决未录入第一种元流形态");
+    assertion(!ctx.status("元流之子(法师)").disabled,"巅峰对决错误保留元流家族互斥");
+    ctx.choose("元流之子(法师)");
+    assertion(ctx.state().games[6].blue.picks[1].hero==="元流之子(法师)","巅峰对决同队无法录入第二种元流形态");
+  });
+
   await runCase(suite,"巅峰对决无 Ban 且能完成 10 个 Pick",()=>{
     ctx.reset();const fixture=ctx.state();fixture.gameIndex=6;ctx.api().replaceState(fixture);
     assertion(ctx.defs().peakSteps.every(step=>step.type==="pick"),"巅峰对决混入 Ban 步骤");
@@ -591,6 +600,156 @@ async function evaluationSuite(ctx,suite){
   });
 }
 
+async function phaseSuite(ctx,suite){
+  const defs=()=>ctx.defs(),heroes=["A","B","C","D","E"];
+  const curveMatrix=(curve={early:6,mid:6,late:6},patches={})=>Object.fromEntries(heroes.map(hero=>[hero,{...curve,...(patches[hero]||{})}]));
+  const aggregateSignals=(value=6,patches={})=>Object.fromEntries(defs().phaseSignalKeys.map(key=>[key,key in patches?patches[key]:value]));
+  const analyze=(matrix,signalValue=6,signalPatches={},rules)=>ctx.api().phaseWindows(matrix,rules,{aggregateSignals:aggregateSignals(signalValue,signalPatches)});
+  const penaltySum=result=>Object.values(result.phases||{}).reduce((sum,item)=>sum+Number(item.penalty||0),0)+(result.transitions||[]).reduce((sum,item)=>sum+Number(item.penalty||0),0);
+  const numericSignature=result=>({
+    phases:Object.fromEntries(Object.entries(result.phases||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,["potential","activation","conversion","realized","rawPenalty","penalty"].map(field=>Number(item[field]||0).toFixed(8))])),
+    transitions:(result.transitions||[]).map(item=>`${item.id}:${item.status}:${Number(item.rawPenalty||0).toFixed(8)}:${Number(item.penalty||0).toFixed(8)}`).sort(),
+    rawTotal:Number(result.rawTotal||0).toFixed(8),scoreAdjust:Number(result.scoreAdjust||0).toFixed(8)
+  });
+  const hasHeroSelector=value=>{
+    if(!value||typeof value!=="object")return false;
+    return Object.entries(value).some(([key,child])=>key.toLowerCase().includes("hero")||hasHeroSelector(child));
+  };
+
+  await runCase(suite,"时间窗规则 Schema 完整且不包含英雄名",()=>{
+    const phases=defs().phaseKeys,signals=defs().phaseSignalKeys,rules=defs().phaseWindowRules,audit=ctx.api().auditPhaseRules();
+    assertion(equal(phases,["early","mid","late"]),"时间窗必须完整覆盖前中后期",JSON.stringify(phases));
+    assertion(Array.isArray(signals)&&signals.length>=10,"时间窗通用信号不足",JSON.stringify(signals));
+    for(const key of ["lanePriority","midPriority","invade","waveClear","objectiveControl","engage","visionPressure","sustainedDamage","protection","frontLine","mobility","followUp"])assertion(signals.includes(key),`时间窗缺少通用信号 ${key}`);
+    assertion(rules.length===3&&new Set(rules.map(rule=>rule.id)).size===3,"时间窗规则必须是三个唯一阶段");
+    assertion(new Set(rules.map(rule=>rule.phase)).size===3&&phases.every(phase=>rules.some(rule=>rule.phase===phase)),"时间窗规则阶段缺失或重复");
+    assertion(rules.every(rule=>rule.label&&rule.activation?.weights&&rule.conversion?.weights&&!hasHeroSelector(rule)),"时间窗规则缺少结构或包含英雄名条件");
+    assertion(audit.passed&&audit.errors.length===0,"时间窗规则 Schema 审计失败",JSON.stringify(audit.errors));
+
+    const unknown=clone(rules),firstKey=Object.keys(unknown[0].activation.weights)[0],weight=unknown[0].activation.weights[firstKey];delete unknown[0].activation.weights[firstKey];unknown[0].activation.weights.unknownMetric=weight;
+    const unknownAudit=ctx.api().auditPhaseRules(unknown);
+    assertion(!unknownAudit.passed&&unknownAudit.errors.some(error=>error.includes("unknownMetric")),"未知时间窗信号没有被拒绝",JSON.stringify(unknownAudit.errors));
+    const heroSpecific=clone(rules);heroSpecific[0].conditions={selector:{heroName:"测试英雄"}};const heroAudit=ctx.api().auditPhaseRules(heroSpecific);
+    assertion(!heroAudit.passed&&heroAudit.errors.some(error=>error.includes("heroName")),"嵌套英雄名条件没有被拒绝",JSON.stringify(heroAudit.errors));
+    const duplicate=clone(rules);duplicate.push({...clone(rules[0]),id:"duplicate-phase"});const duplicateAudit=ctx.api().auditPhaseRules(duplicate);
+    assertion(!duplicateAudit.passed&&duplicateAudit.errors.some(error=>error.includes("重复")),"重复阶段没有被 Schema 审计拒绝",JSON.stringify(duplicateAudit.errors));
+    const unknownLane=clone(defs().phasePositionWeights);unknownLane.unknownLane=clone(unknownLane.top);const laneAudit=ctx.api().auditPhaseRules(undefined,unknownLane);
+    assertion(!laneAudit.passed&&laneAudit.errors.some(error=>error.includes("unknownLane")),"未知位置权重没有被 Schema 审计拒绝",JSON.stringify(laneAudit.errors));
+    const unknownPhase=clone(defs().phasePositionWeights);unknownPhase.top.overtime=clone(unknownPhase.top.early);const phaseAudit=ctx.api().auditPhaseRules(undefined,unknownPhase);
+    assertion(!phaseAudit.passed&&phaseAudit.errors.some(error=>error.includes("overtime")),"未知位置阶段没有被 Schema 审计拒绝",JSON.stringify(phaseAudit.errors));
+    const invalidPath=clone(defs().phasePositionWeights);invalidPath.top.early[0][0]=42;const pathAudit=ctx.api().auditPhaseRules(undefined,invalidPath);
+    assertion(!pathAudit.passed&&pathAudit.errors.some(error=>error.includes("无效机制路径")),"非字符串机制路径没有被安全拒绝",JSON.stringify(pathAudit.errors));
+  });
+
+  await runCase(suite,"阶段潜力对自身时间窗保持单调且相互隔离",()=>{
+    const base=analyze(curveMatrix({early:6,mid:6,late:6}),8),earlyRaised=analyze(curveMatrix({early:8,mid:6,late:6}),8);
+    assertion(earlyRaised.phases.early.potential>base.phases.early.potential,"提高前期曲线没有提高前期潜力");
+    assertion(earlyRaised.phases.early.realized>=base.phases.early.realized,"提高前期曲线反而降低兑现强度");
+    for(const phase of ["mid","late"]){
+      assertion(Math.abs(earlyRaised.phases[phase].potential-base.phases[phase].potential)<1e-9,`提高前期曲线污染 ${phase} 潜力`);
+      assertion(Math.abs(earlyRaised.phases[phase].realized-base.phases[phase].realized)<1e-9,`提高前期曲线污染 ${phase} 兑现值`);
+    }
+    assertion(earlyRaised.scoreAdjust<=0&&base.scoreAdjust<=0,"时间窗模型产生了正向奖励");
+  });
+
+  await runCase(suite,"强势期缺少兑现会受罚且补足信号只能减罚",()=>{
+    const matrix=curveMatrix({early:9,mid:5,late:5}),blocked=analyze(matrix,2),enabled=analyze(matrix,9);
+    assertion(blocked.phases.early.penalty<0&&blocked.scoreAdjust<0,"高前期潜力但低兑现没有产生处罚",JSON.stringify(blocked.phases.early));
+    assertion(enabled.phases.early.realized>blocked.phases.early.realized,"补足通用信号没有提高前期兑现值");
+    assertion(enabled.scoreAdjust>blocked.scoreAdjust&&enabled.scoreAdjust<=0,"补足兑现能力没有减罚或错误转成正分",`${blocked.scoreAdjust} -> ${enabled.scoreAdjust}`);
+  });
+
+  await runCase(suite,"绝对强弱不在时间窗账本重复计分",()=>{
+    const weak=analyze(curveMatrix({early:2,mid:2,late:2}),2),strong=analyze(curveMatrix({early:9,mid:9,late:9}),9);
+    assertion(weak.scoreAdjust===0,"全面弱势被时间窗模型重复处罚",JSON.stringify(weak));
+    assertion(strong.scoreAdjust===0,"全面强势被时间窗模型重复奖励或处罚",JSON.stringify(strong));
+    assertion(Object.values(weak.phases).every(item=>item.penalty===0)&&Object.values(strong.phases).every(item=>item.penalty===0),"没有错配的阶段仍进入处罚账本");
+  });
+
+  await runCase(suite,"前后强而中期断层会被识别",()=>{
+    const broken=analyze(curveMatrix({early:8,mid:3,late:8}),8),filled=analyze(curveMatrix({early:8,mid:8,late:8}),8);
+    const gap=broken.transitions.find(item=>item.status==="dead-window");
+    assertion(gap&&gap.penalty<0&&broken.scoreAdjust<0,"中期断层没有形成可解释处罚",JSON.stringify(broken.transitions));
+    assertion(filled.scoreAdjust>broken.scoreAdjust&&filled.scoreAdjust===0,"补齐中期曲线没有消除断层处罚",`${broken.scoreAdjust} -> ${filled.scoreAdjust}`);
+    assertion(!(filled.transitions||[]).some(item=>item.status==="dead-window"&&item.penalty<0),"平滑曲线仍被识别为中期断层");
+  });
+
+  await runCase(suite,"结构覆盖按有效权重部分去重且不制造二次断层",()=>{
+    const signals=aggregateSignals(2),matrix=curveMatrix({early:9,mid:5,late:5}),base=ctx.api().phaseWindows(matrix,undefined,{aggregateSignals:signals}),partial=ctx.api().phaseWindows(matrix,undefined,{aggregateSignals:signals,coveredSignals:["visionPressure"]});
+    assertion(partial.phases.early.coverageRatio>0&&partial.phases.early.coverageRatio<1,"单个低权重覆盖被错误视为整段覆盖",JSON.stringify(partial.phases.early));
+    assertion(partial.phases.early.penalty<0&&partial.phases.early.penalty>base.phases.early.penalty,"部分同源覆盖没有按比例减罚",`${base.phases.early.penalty} -> ${partial.phases.early.penalty}`);
+    assertion(partial.phases.early.status==="partly-covered","部分覆盖状态未被准确记录",partial.phases.early.status);
+    const flat=ctx.api().phaseWindows(curveMatrix({early:8,mid:8,late:8}),undefined,{aggregateSignals:aggregateSignals(0)});
+    assertion(!flat.transitions.some(item=>item.status==="dead-window"&&item.penalty<0),"同一 readiness 缺口被阶段错配与中期断层重复计分",JSON.stringify(flat.transitions));
+  });
+
+  await runCase(suite,"主动方经过均势后反转仍能被识别",()=>{
+    const side=values=>({phases:Object.fromEntries(defs().phaseKeys.map(phase=>[phase,{realized:values[phase]}]))}),comparison=ctx.api().comparePhaseWindows(side({early:6,mid:5,late:4}),side({early:5,mid:5,late:6}));
+    assertion(comparison.crossovers.length===1,"跨均势窗口的主动方反转没有被识别",JSON.stringify(comparison));
+    assertion(comparison.crossovers[0].from==="early"&&comparison.crossovers[0].to==="late"&&comparison.crossovers[0].throughContested,"跨均势反转的阶段或标记错误",JSON.stringify(comparison.crossovers[0]));
+  });
+
+  await runCase(suite,"英雄标识、矩阵顺序和规则顺序不改变时间窗结果",()=>{
+    const source=curveMatrix({early:6,mid:6,late:6},{A:{early:9},B:{mid:8},C:{late:9}}),snapshot=clone(source),forward=analyze(source,7),reverse=analyze(Object.fromEntries(Object.entries(source).reverse()),7),ruleReverse=analyze(source,7,{},[...defs().phaseWindowRules].reverse());
+    const renamed=Object.fromEntries(Object.entries(source).map(([hero,curve],index)=>[`测试槽位${index+1}`,curve])),renameResult=analyze(renamed,7);
+    assertion(equal(numericSignature(forward),numericSignature(reverse)),"英雄矩阵顺序改变时间窗结果");
+    assertion(equal(numericSignature(forward),numericSignature(ruleReverse)),"规则顺序改变时间窗结果");
+    assertion(equal(numericSignature(forward),numericSignature(renameResult)),"只更改英雄标识就改变时间窗数值");
+    assertion(equal(source,snapshot),"时间窗分析修改了输入矩阵");
+  });
+
+  await runCase(suite,"时间窗处罚封顶后诊断与总账仍闭合",()=>{
+    const cap=defs().scoringCaps.phaseWindows,rules=clone(defs().phaseWindowRules);
+    rules.forEach(rule=>{rule.maxPenalty=cap;rule.evidence.confidence=1;});
+    const result=analyze(curveMatrix({early:10,mid:10,late:10}),0,{},rules);
+    assertion(result.rawTotal<-cap&&result.scale>0&&result.scale<1,"封顶探针没有触发按比例裁剪",JSON.stringify({rawTotal:result.rawTotal,scale:result.scale}));
+    assertion(Math.abs(result.scoreAdjust+cap)<1e-9,"时间窗总处罚没有正确封顶",String(result.scoreAdjust));
+    assertion(Math.abs(penaltySum(result)-result.scoreAdjust)<1e-9,"裁剪后阶段诊断与总账不闭合",`${penaltySum(result)} / ${result.scoreAdjust}`);
+  });
+
+  await runCase(suite,"非法时间窗矩阵和团队信号会快速失败",()=>{
+    const missing=curveMatrix();delete missing.A.mid;let missingError="";try{analyze(missing,6);}catch(error){missingError=String(error.message||error);}
+    assertion(missingError.includes("mid")&&(/有限数值|0.?10/.test(missingError)),"缺失阶段值没有快速失败",missingError);
+    const outOfRange=curveMatrix();outOfRange.A.late=11;let rangeError="";try{analyze(outOfRange,6);}catch(error){rangeError=String(error.message||error);}
+    assertion(rangeError.includes("late")&&(/0.?10|范围/.test(rangeError)),"越界阶段值没有快速失败",rangeError);
+    const unknownSignals=aggregateSignals(6);unknownSignals.unknownMetric=5;let signalError="";try{ctx.api().phaseWindows(curveMatrix(),undefined,{aggregateSignals:unknownSignals});}catch(error){signalError=String(error.message||error);}
+    assertion(signalError.includes("unknownMetric"),"未知团队信号没有快速失败",signalError);
+  });
+
+  await runCase(suite,"真实前期阵容与后期阵容形成阶段交叉且蓝红对称",()=>{
+    const early=evaluationDraft("狂铁","裴擒虎","周瑜","公孙离","东皇太一"),late=evaluationDraft("吕布","露娜","嬴政","后羿","孙膑"),forward=ctx.api().evaluate(early,late),swapped=ctx.api().evaluate(late,early),permuted=ctx.api().evaluate([early[3],early[0],early[4],early[1],early[2]],[late[2],late[4],late[0],late[3],late[1]]);
+    assertion(forward.blue.phaseWindows.phases.early.realized>forward.red.phaseWindows.phases.early.realized,"前期阵容没有取得前期兑现优势");
+    assertion(forward.red.phaseWindows.phases.late.realized>forward.blue.phaseWindows.phases.late.realized,"后期阵容没有取得后期兑现优势");
+    assertion(Math.abs(forward.rawScoreDiff+swapped.rawScoreDiff)<1e-8,"蓝红互换后总分差不对称");
+    assertion(equal(forward.blue.phaseWindows,swapped.red.phaseWindows)&&equal(forward.red.phaseWindows,swapped.blue.phaseWindows),"蓝红互换后时间窗模型不对称");
+    assertion(equal(forward.blue.phaseWindows,permuted.blue.phaseWindows)&&equal(forward.red.phaseWindows,permuted.red.phaseWindows),"Pick 数组换序改变时间窗结果");
+  });
+
+  await runCase(suite,"时间窗接入独立负向账本且不恢复非法分路",()=>{
+    const result=ctx.api().evaluate(evaluationDraft("阿轲","镜","达摩","后羿","张飞"),evaluationDraft("吕布","赵云","王昭君","公孙离","牛魔")),team=result.blue,cap=defs().scoringCaps.phaseWindows;
+    const ake=team.profiles.find(profile=>profile.hero==="阿轲"),damo=team.profiles.find(profile=>profile.hero==="达摩");
+    assertion(ake.fit.category==="unsupported"&&!ake.fit.hardGatePassed,"时间窗模型错误放行阿轲对抗路");
+    assertion(damo.fit.category==="unsupported"&&!damo.fit.hardGatePassed,"时间窗模型错误放行达摩中路");
+    assertion(!team.positionViability.professionalReady,"时间窗模型恢复了非法分路的职业可用性");
+    assertion(team.phaseWindows&&Number.isFinite(team.scoreBreakdown.phaseWindows)&&team.scoreBreakdown.phaseWindows<=0&&team.scoreBreakdown.phaseWindows>=-cap,"时间窗独立账本无效或越界");
+    assertion(Math.abs(team.phaseWindows.scoreAdjust-team.scoreBreakdown.phaseWindows)<1e-9,"时间窗结果与独立账本不一致");
+    const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0);
+    assertion(Math.abs(team.finalScore-(team.scoreBreakdown.baseStructure+adjustments))<1e-8,"接入时间窗后评分账本不闭合");
+  });
+
+  await runCase(suite,"时间窗报告无重复、undefined、NaN 或负零",()=>{
+    const fixture=ctx.reset(),game=fixture.games[0];game.blue.picks=evaluationDraft("狂铁","裴擒虎","周瑜","公孙离","东皇太一");game.red.picks=evaluationDraft("吕布","露娜","嬴政","后羿","孙膑");game.stepIndex=20;game.complete=true;
+    ctx.api().replaceState(fixture);ctx.win().showDraftEvaluation();
+    try{
+      const modal=ctx.win().document.querySelector("#modal"),text=modal.textContent,card=[...modal.querySelectorAll(".reportCard")].find(item=>item.querySelector("h3")?.textContent.trim()==="强势窗口与节奏兑现"),lines=card?[...card.querySelectorAll("li")].map(item=>item.textContent.trim()):[],negativeZero=[...modal.querySelectorAll("td,li,.timeBox span,.timeBox strong")].map(item=>item.textContent.trim()).filter(value=>/(^|\s)-0(?:\.0+)?(?:\s|$)/.test(value));
+      assertion(Boolean(card)&&lines.length>=3,"报告没有强势窗口与节奏兑现模块或三阶段内容");
+      assertion(new Set(lines).size===lines.length,"时间窗报告出现重复结论",JSON.stringify(lines));
+      assertion(!text.includes("undefined")&&!text.includes("NaN")&&negativeZero.length===0,"时间窗报告出现非法数值或负零",JSON.stringify(negativeZero));
+      for(const label of ["前期","中期","后期"])assertion(lines.some(line=>line.includes(label)),`时间窗报告缺少${label}结论`);
+    }finally{ctx.win().closeModal();}
+  });
+}
+
 async function ownershipSuite(ctx,suite){
   const defs=()=>ctx.defs(),heroes=["A","B","C","D","E"];
   const matrix=(value=3,patches={})=>Object.fromEntries(heroes.map(hero=>[hero,Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,patches[hero]?.[key]??value]))]));
@@ -723,7 +882,7 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,legacy:legacySuite};
+const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);

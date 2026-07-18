@@ -1442,13 +1442,13 @@ function heroStatus(hero){
   }
 
   if(step.type === "pick"){
+    // G7 巅峰对决为完全盲选录入：忽略历史、本局、家族互斥及双方的同名英雄。
+    // 同一英雄可反复录入，双方也可组成完全相同的阵容。
+    if(isPeak()) return {disabled:false, reason:""};
     // 元流职业形态只在当前队伍、当前局内互斥；对手与跨局记录仍按具体英雄名判断。
     if(hero.family && teamHasHeroFamily(g,step.team,hero.family)){
       return {disabled:true, reason:"己方本局已选其他元流形态"};
     }
-    // G7 巅峰对决为完全盲选录入：忽略历史、本局及双方的同名英雄。
-    // 同一英雄可反复录入，双方也可组成完全相同的阵容。
-    if(isPeak()) return {disabled:false, reason:""};
     if(allCurrentBans(g).includes(hero.name)) return {disabled:true, reason:"已禁用"};
     if(allCurrentPicks(g).includes(hero.name)) return {disabled:true, reason:"本局已选"};
     if(usedByTeamBefore(step.team).has(hero.name)) return {disabled:true, reason:"己方已用"};
@@ -1984,11 +1984,11 @@ function shortName(name){
 
 /* ===== 赛训评审：可解释战术模型 ===== */
 const EVAL_MODEL = {
-  name:"KPL DraftLab α0.5 · 职责所有者版",
+  name:"KPL DraftLab α0.6 · 时间窗版",
   target:"双方选手均具备 KPL 级执行能力时的 BP 结构性胜算",
   dataWindow:"S44（2026-06-25）为版本基线；KPL夏季赛165局优先，KPL春季赛436局、KGL春季赛587局与挑战者杯188局补充样本",
   updated:"2026-07-18",
-  schemaVersion:5
+  schemaVersion:6
 };
 /* 数据层只保存可追溯事实。职业统计状态区分 exact、observedZero、notImported 与 unavailable，不用热度代替机制判断。 */
 const EVAL_DATA_SOURCES=[
@@ -2001,7 +2001,7 @@ const EVAL_DATA_SOURCES=[
   {id:"hero-mechanics",sourceName:"王者荣耀官方英雄资料与技能说明（经Liquipedia英雄页交叉核对）",sourceType:"official",sourceUrl:"https://liquipedia.net/honorofkings/Portal%3AHeroes",collectedAt:"2026-07-13",dataStart:"2026-01-01",dataEnd:"2026-07-13",patch:"S44",segment:"mechanics",sampleSize:null,reliability:.82,note:"详细机制只对首批条件化英雄完成逐项复核；其余英雄沿用人工战术标签并降低置信度。"}
 ];
 const PATCH_CONTEXT={patch:"S44",name:"不拘命格",effectiveAt:"2026-06-25",evaluatedAt:"2026-07-13",previousPatchWeight:.46,currentPatchWeight:1,note:"夏季赛数据跨越S43与S44；S44上线前样本自动降权。"};
-const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,dutyConcurrency:2,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
+const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,dutyConcurrency:2,phaseWindows:1.6,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
 
 function proStat(picks,wins,bans,games,extra={}){return {picks,wins,losses:picks-wins,bans,games,sourceId:"kpl-summer-2026",patch:"S43→S44",...extra};}
 const PRO_HERO_STATS={
@@ -2478,6 +2478,232 @@ function computeTeamDutyAudit(profiles){
   return {duties,resourceConflict,levelConflict,executionDifficulty,highEconomy,damageMix:{physical,magic,mixed},missingDuties};
 }
 
+/*
+  时间窗模型只回答“这套阵容在什么时候能把已有能力兑现出来”。
+  阶段强度不直接奖励进总分；独立账本只对潜力与兑现条件错配、以及真实的中期断层做负向修正。
+*/
+const TIME_PHASE_KEYS=["early","mid","late"];
+const TIME_PHASE_LABELS={early:"前期",mid:"中期",late:"后期"};
+const PHASE_SIGNAL_KEYS=["lanePriority","midPriority","invade","waveClear","objectiveControl","engage","visionPressure","sustainedDamage","protection","frontLine","mobility","followUp"];
+const TIME_POSITION_PHASE_WEIGHTS={
+  top:{
+    early:[["lane.lanePressure",.3],["lane.sustain",.22],["lane.waveClear",.18],["lane.antiDive",.15],["economy.lowEconomyValue",.15]],
+    mid:[["macro.mobility",.18],["macro.objectiveSetup",.15],["teamfight.followUp",.17],["teamfight.frontLine",.16],["teamfight.engage",.12],["macro.splitPush",.12],["economy.lowEconomyValue",.1]],
+    late:[["damage.sustained",.1],["damage.tankDamage",.08],["teamfight.frontLine",.18],["teamfight.counterEngage",.13],["macro.splitPush",.16],["lane.waveClear",.12],["lane.sustain",.12],["execution.proCeiling",.11]]
+  },
+  jungle:{
+    early:[["jungle.firstClear",.25],["jungle.invade",.2],["jungle.gankReliability",.2],["macro.mobility",.15],["jungle.objectiveSpeed",.1],["economy.lowEconomyValue",.1]],
+    mid:[["jungle.clearScaling",.15],["jungle.objectiveSpeed",.18],["macro.objectiveSetup",.16],["teamfight.followUp",.14],["macro.mobility",.14],["damage.backlineThreat",.13],["economy.lowEconomyValue",.1]],
+    late:[["jungle.clearScaling",.12],["jungle.objectiveSpeed",.14],["damage.backlineThreat",.17],["damage.sustained",.14],["teamfight.control",.12],["teamfight.followUp",.12],["execution.proCeiling",.1],["execution.consistency",.09]]
+  },
+  mid:{
+    early:[["lane.waveClear",.3],["lane.lanePressure",.25],["lane.roamSpeed",.2],["teamfight.control",.1],["economy.lowEconomyValue",.15]],
+    mid:[["macro.objectiveSetup",.18],["macro.mobility",.14],["teamfight.followUp",.18],["teamfight.control",.16],["damage.burst",.12],["damage.poke",.12],["lane.waveClear",.1]],
+    late:[["damage.sustained",.14],["damage.tankDamage",.08],["damage.poke",.15],["teamfight.control",.15],["teamfight.zoneControl",.15],["lane.waveClear",.14],["teamfight.peel",.08],["execution.proCeiling",.11]]
+  },
+  farm:{
+    early:[["lane.lanePressure",.25],["lane.waveClear",.2],["lane.antiDive",.2],["damage.burst",.1],["damage.sustained",.1],["economy.lowEconomyValue",.15]],
+    mid:[["damage.sustained",.2],["damage.tankDamage",.12],["jungle.objectiveSpeed",.12],["macro.towerPressure",.12],["teamfight.followUp",.12],["lane.antiDive",.12],["macro.mobility",.08],["economy.lowEconomyValue",.12]],
+    late:[["damage.sustained",.27],["damage.tankDamage",.19],["lane.antiDive",.13],["macro.towerPressure",.12],["teamfight.followUp",.1],["execution.proCeiling",.12],["execution.consistency",.07]]
+  },
+  roam:{
+    early:[["economy.lowEconomyValue",.24],["lane.roamSpeed",.17],["macro.visionPressure",.17],["teamfight.control",.14],["teamfight.engage",.12],["lane.waveClear",.08],["teamfight.peel",.08]],
+    mid:[["teamfight.engage",.14],["teamfight.counterEngage",.14],["teamfight.peel",.14],["teamfight.control",.14],["macro.visionPressure",.13],["macro.mobility",.12],["macro.objectiveSetup",.12],["economy.lowEconomyValue",.07]],
+    late:[["teamfight.peel",.18],["teamfight.counterEngage",.18],["teamfight.control",.15],["macro.visionPressure",.13],["teamfight.frontLine",.12],["lane.waveClear",.1],["macro.objectiveSetup",.09],["execution.consistency",.05]]
+  }
+};
+const PHASE_WINDOW_RULES=[
+  {id:"early-window-readiness",phase:"early",label:"前期线权与首轮资源",activation:{weights:{lanePriority:.32,midPriority:.18,invade:.2,visionPressure:.12,mobility:.18}},conversion:{weights:{waveClear:.2,objectiveControl:.24,engage:.2,followUp:.18,frontLine:.18}},thresholds:{potentialFloor:5.35,mismatchTolerance:.4,severityScale:.6},maxPenalty:.55,evidence:{sourceIds:["hero-mechanics"],confidence:.82}},
+  {id:"mid-window-readiness",phase:"mid",label:"中期转线与资源逼团",activation:{weights:{mobility:.2,midPriority:.18,visionPressure:.14,engage:.2,objectiveControl:.28}},conversion:{weights:{followUp:.24,sustainedDamage:.2,waveClear:.14,protection:.15,frontLine:.15,lanePriority:.12}},thresholds:{potentialFloor:5.35,mismatchTolerance:.4,severityScale:.6},maxPenalty:.6,evidence:{sourceIds:["hero-mechanics"],confidence:.82}},
+  {id:"late-window-readiness",phase:"late",label:"后期兵线与正面兑现",activation:{weights:{waveClear:.2,visionPressure:.1,protection:.2,frontLine:.2,objectiveControl:.15,engage:.15}},conversion:{weights:{sustainedDamage:.35,protection:.2,frontLine:.15,followUp:.15,objectiveControl:.15}},thresholds:{potentialFloor:5.35,mismatchTolerance:.4,severityScale:.6},maxPenalty:.65,evidence:{sourceIds:["hero-mechanics"],confidence:.82}}
+];
+const TIME_WINDOW_THRESHOLDS={activeFloor:5,peakBand:.15,activeBand:.65,deadWindow:.15,deadWindowMaxPenalty:.65};
+/* early / late 是机制画像中的通用时序标签；这里只改变分析曲线，不改基础能力、分路或英雄评分。 */
+const TIME_TAG_PHASE_ADJUSTMENTS={early:{early:.3,mid:.075},late:{mid:.06,late:.3}};
+
+function auditPhaseWindowRules(rules=PHASE_WINDOW_RULES,positionWeights=TIME_POSITION_PHASE_WEIGHTS){
+  const errors=[],allowedSignals=new Set(PHASE_SIGNAL_KEYS),sourceIds=new Set(EVAL_DATA_SOURCES.map(source=>source.id)),ids=new Set(),phases=new Set();
+  const scanHeroSelectors=(value,path="phaseRules")=>{
+    if(!value||typeof value!=="object")return;
+    for(const [key,child] of Object.entries(value)){
+      if(key.toLowerCase().includes("hero"))errors.push(`${path}.${key} 不得包含英雄名条件`);
+      scanHeroSelectors(child,`${path}.${key}`);
+    }
+  };
+  const auditSignalWeights=(rule,label,weights)=>{
+    const entries=Object.entries(weights||{}),sum=entries.reduce((total,[key,value])=>{
+      const ruleId=rule?.id||"未知规则";
+      if(!allowedSignals.has(key))errors.push(`${ruleId}.${label} 使用未知信号 ${key}`);
+      if(!Number.isFinite(value)||value<=0)errors.push(`${ruleId}.${label}.${key} 权重无效`);
+      return total+Number(value||0);
+    },0);
+    if(!entries.length||Math.abs(sum-1)>.0001)errors.push(`${rule?.id||"未知规则"}.${label} 权重和必须为1，当前 ${sum}`);
+  };
+  if(!Array.isArray(rules))return {passed:false,errors:["时间窗规则必须是数组"],ruleCount:0,phaseCount:0};
+  for(const rule of rules){
+    const id=rule?.id||"未知规则";
+    if(!rule?.id||ids.has(rule.id))errors.push(`规则 ID 缺失或重复：${id}`);else ids.add(rule.id);
+    if(!TIME_PHASE_KEYS.includes(rule?.phase))errors.push(`${id} 使用未知阶段 ${rule?.phase}`);
+    else if(phases.has(rule.phase))errors.push(`${id} 重复声明阶段 ${rule.phase}`);else phases.add(rule.phase);
+    if(!rule?.label)errors.push(`${id} 缺少 label`);
+    scanHeroSelectors(rule,id);
+    auditSignalWeights(rule,"activation",rule?.activation?.weights);
+    auditSignalWeights(rule,"conversion",rule?.conversion?.weights);
+    if(!Number.isFinite(rule?.thresholds?.potentialFloor)||rule.thresholds.potentialFloor<0||rule.thresholds.potentialFloor>10)errors.push(`${id} potentialFloor 无效`);
+    if(!Number.isFinite(rule?.thresholds?.mismatchTolerance)||rule.thresholds.mismatchTolerance<0||rule.thresholds.mismatchTolerance>5)errors.push(`${id} mismatchTolerance 无效`);
+    if(!Number.isFinite(rule?.thresholds?.severityScale)||rule.thresholds.severityScale<=0||rule.thresholds.severityScale>5)errors.push(`${id} severityScale 无效`);
+    if(!Number.isFinite(rule?.maxPenalty)||rule.maxPenalty<=0||rule.maxPenalty>SCORING_CAPS.phaseWindows)errors.push(`${id} maxPenalty 无效`);
+    if(!Number.isFinite(rule?.evidence?.confidence)||rule.evidence.confidence<=0||rule.evidence.confidence>1)errors.push(`${id} evidence.confidence 无效`);
+    const refs=rule?.evidence?.sourceIds;
+    if(!Array.isArray(refs)||!refs.length)errors.push(`${id} evidence.sourceIds 无效`);else for(const sourceId of refs)if(!sourceIds.has(sourceId))errors.push(`${id} 引用未知证据源 ${sourceId}`);
+  }
+  for(const phase of TIME_PHASE_KEYS)if(!phases.has(phase))errors.push(`缺少阶段 ${phase}`);
+  const unknownLanes=Object.keys(positionWeights||{}).filter(lane=>!POSITION_KEYS.includes(lane));
+  if(unknownLanes.length)errors.push(`时间窗位置权重包含未知位置 ${unknownLanes.join("、")}`);
+  for(const [key,value] of Object.entries(TIME_WINDOW_THRESHOLDS)){
+    if(!Number.isFinite(value)||value<0||value>10)errors.push(`TIME_WINDOW_THRESHOLDS.${key} 无效`);
+  }
+  if(TIME_WINDOW_THRESHOLDS.deadWindowMaxPenalty>SCORING_CAPS.phaseWindows)errors.push("deadWindowMaxPenalty 超过时间窗总上限");
+  for(const [tag,adjustments] of Object.entries(TIME_TAG_PHASE_ADJUSTMENTS)){
+    if(!Object.prototype.hasOwnProperty.call(TACTIC_TAGS,tag))errors.push(`时间窗使用未知机制标签 ${tag}`);
+    for(const [phase,value] of Object.entries(adjustments||{})){
+      if(!TIME_PHASE_KEYS.includes(phase))errors.push(`${tag} 使用未知时间窗阶段 ${phase}`);
+      if(!Number.isFinite(value)||Math.abs(value)>1)errors.push(`${tag}.${phase} 时序修正无效`);
+    }
+  }
+  for(const lane of POSITION_KEYS){
+    const laneWeights=positionWeights?.[lane];
+    if(!laneWeights)errors.push(`缺少 ${lane} 的时间窗位置权重`);
+    const unknownPhases=Object.keys(laneWeights||{}).filter(phase=>!TIME_PHASE_KEYS.includes(phase));
+    if(unknownPhases.length)errors.push(`${lane} 包含未知阶段 ${unknownPhases.join("、")}`);
+    for(const phase of TIME_PHASE_KEYS){
+      const entries=laneWeights?.[phase];
+      if(!Array.isArray(entries)||!entries.length){errors.push(`${lane}.${phase} 位置权重为空`);continue;}
+      const sum=entries.reduce((total,item)=>total+Number(item?.[1]||0),0),paths=new Set();
+      for(const entry of entries){
+        if(!Array.isArray(entry)||entry.length<2){errors.push(`${lane}.${phase} 包含无效位置权重项`);continue;}
+        const [path,weight]=entry;
+        if(typeof path!=="string"||!path){errors.push(`${lane}.${phase} 包含无效机制路径`);continue;}
+        if(paths.has(path))errors.push(`${lane}.${phase} 重复使用机制路径 ${path}`);else paths.add(path);
+        if(!Number.isFinite(weight)||weight<=0)errors.push(`${lane}.${phase}.${path} 权重无效`);
+        if(!Number.isFinite(getPath(HERO_MECHANICS_PROFILE[HEROES[0].name],path)))errors.push(`${lane}.${phase} 使用未知机制路径 ${path}`);
+      }
+      if(Math.abs(sum-1)>.0001)errors.push(`${lane}.${phase} 位置权重和必须为1，当前 ${sum}`);
+    }
+  }
+  return {passed:errors.length===0,errors,ruleCount:rules.length,phaseCount:phases.size,positionCount:Object.keys(positionWeights||{}).length};
+}
+const PHASE_WINDOW_RULE_AUDIT=auditPhaseWindowRules();
+
+function weightedPhaseSignal(signals,weights){return Object.entries(weights).reduce((sum,[key,weight])=>sum+signals[key]*weight,0);}
+function normalizePhaseSignals(input){
+  if(!input||typeof input!=="object"||Array.isArray(input))throw new Error("时间窗团队信号必须是对象");
+  const unknown=Object.keys(input).filter(key=>!PHASE_SIGNAL_KEYS.includes(key));
+  if(unknown.length)throw new Error(`时间窗包含未知团队信号 ${unknown.join("、")}`);
+  const signals={};
+  for(const key of PHASE_SIGNAL_KEYS){
+    const value=input[key];
+    if(!Number.isFinite(value)||value<0||value>10)throw new Error(`时间窗团队信号 ${key} 必须是 0–10 的有限数值`);
+    signals[key]=value;
+  }
+  return signals;
+}
+function analyzePhaseWindowsMatrix(matrix,rules=PHASE_WINDOW_RULES,options={}){
+  const schemaAudit=rules===PHASE_WINDOW_RULES?PHASE_WINDOW_RULE_AUDIT:auditPhaseWindowRules(rules);
+  if(!schemaAudit.passed)throw new Error(`时间窗规则配置错误：${schemaAudit.errors.join("；")}`);
+  if(!matrix||typeof matrix!=="object"||Array.isArray(matrix))throw new Error("时间窗英雄矩阵必须是对象");
+  const compareText=(a,b)=>a<b?-1:a>b?1:0,owners=Object.keys(matrix).sort(compareText);
+  if(!owners.length)throw new Error("时间窗英雄矩阵不能为空");
+  if(owners.some(owner=>!owner.trim()))throw new Error("时间窗英雄矩阵包含空英雄名称");
+  const normalized={};
+  for(const owner of owners){
+    const curve=matrix[owner];
+    if(!curve||typeof curve!=="object"||Array.isArray(curve))throw new Error(`${owner} 的时间窗曲线必须是对象`);
+    const unknown=Object.keys(curve).filter(key=>!TIME_PHASE_KEYS.includes(key));
+    if(unknown.length)throw new Error(`${owner} 包含未知阶段 ${unknown.join("、")}`);
+    normalized[owner]={};
+    for(const phase of TIME_PHASE_KEYS){
+      const value=curve[phase];
+      if(!Number.isFinite(value)||value<0||value>10)throw new Error(`${owner} 的 ${phase} 必须是 0–10 的有限数值`);
+      normalized[owner][phase]=value;
+    }
+  }
+  const coveredInput=options?.coveredSignals??[];
+  if(!Array.isArray(coveredInput))throw new Error("时间窗 coveredSignals 必须是数组");
+  const unknownCovered=coveredInput.filter(key=>!PHASE_SIGNAL_KEYS.includes(key));
+  if(unknownCovered.length)throw new Error(`时间窗 coveredSignals 包含未知信号 ${unknownCovered.join("、")}`);
+  const signals=normalizePhaseSignals(options?.aggregateSignals),coveredSignals=new Set(coveredInput),phaseDiagnostics={};
+  for(const phase of TIME_PHASE_KEYS){
+    const rule=rules.find(item=>item.phase===phase),values=owners.map(owner=>normalized[owner][phase]),potential=avgValues(values),activation=weightedPhaseSignal(signals,rule.activation.weights),conversion=weightedPhaseSignal(signals,rule.conversion.weights),readiness=activation*.55+conversion*.45,realized=clamp(potential*(.7+.03*readiness));
+    const effectiveWeights={};
+    for(const [key,weight] of Object.entries(rule.activation.weights))effectiveWeights[key]=(effectiveWeights[key]||0)+weight*.55;
+    for(const [key,weight] of Object.entries(rule.conversion.weights))effectiveWeights[key]=(effectiveWeights[key]||0)+weight*.45;
+    const weakSignals=Object.entries(effectiveWeights).map(([key,weight])=>{const gap=Math.max(0,potential-signals[key]);return {key,gap,weight,weightedGap:gap*weight};}).sort((a,b)=>b.weightedGap-a.weightedGap||compareText(a.key,b.key)),primaryGap=weakSignals[0]?.key||null,totalWeightedGap=weakSignals.reduce((sum,item)=>sum+item.weightedGap,0),coveredWeightedGap=weakSignals.filter(item=>coveredSignals.has(item.key)).reduce((sum,item)=>sum+item.weightedGap,0),coverageRatio=totalWeightedGap>0?clamp(coveredWeightedGap/totalWeightedGap,0,1):0;
+    const mismatch=Math.max(0,potential-readiness-rule.thresholds.mismatchTolerance),severity=potential>=rule.thresholds.potentialFloor?clamp(mismatch/rule.thresholds.severityScale,0,1):0,basePenalty=-rule.maxPenalty*severity*rule.evidence.confidence,computedPenalty=basePenalty*(1-coverageRatio),rawPenalty=Math.abs(computedPenalty)<.005?0:computedPenalty,covered=basePenalty<-.005&&rawPenalty===0&&coverageRatio>0,partlyCovered=rawPenalty<-.005&&coverageRatio>0;
+    const contributors=owners.map(owner=>({owner,value:normalized[owner][phase]})).sort((a,b)=>b.value-a.value||compareText(a.owner,b.owner)).slice(0,3);
+    phaseDiagnostics[phase]={phase,label:rule.label,potential,activation,conversion,readiness,realized,mismatch,severity,primaryGap,weakSignals:weakSignals.slice(0,3),coverageRatio,contributors,status:covered?"covered-by-structure":partlyCovered?"partly-covered":rawPenalty<-.005?"unrealized":"ready",rawPenalty,penalty:0,evidence:rule.evidence};
+  }
+  const heroPeaks=Object.fromEntries(owners.map(owner=>{
+    const max=Math.max(...TIME_PHASE_KEYS.map(phase=>normalized[owner][phase]));
+    return [owner,TIME_PHASE_KEYS.filter(phase=>max-normalized[owner][phase]<=TIME_WINDOW_THRESHOLDS.activeBand)];
+  }));
+  for(const phase of TIME_PHASE_KEYS){
+    const activeOwners=owners.filter(owner=>normalized[owner][phase]>=TIME_WINDOW_THRESHOLDS.activeFloor&&heroPeaks[owner].includes(phase));
+    phaseDiagnostics[phase].activeOwners=activeOwners;
+    phaseDiagnostics[phase].coverage=activeOwners.length/owners.length;
+  }
+  /* 中期断层只读取英雄潜力曲线，不再次读取 readiness，避免与阶段兑现不足重复计分。 */
+  const early=phaseDiagnostics.early.potential,mid=phaseDiagnostics.mid.potential,late=phaseDiagnostics.late.potential,midDrop=Math.min(early,late)-mid,earlyFloor=rules.find(rule=>rule.phase==="early").thresholds.potentialFloor,lateFloor=rules.find(rule=>rule.phase==="late").thresholds.potentialFloor,deadEligible=early>=earlyFloor&&late>=lateFloor&&phaseDiagnostics.early.coverage>=.4&&phaseDiagnostics.late.coverage>=.4,deadSeverity=deadEligible?clamp((midDrop-TIME_WINDOW_THRESHOLDS.deadWindow)/3,0,1):0,computedDeadPenalty=deadSeverity>0?-TIME_WINDOW_THRESHOLDS.deadWindowMaxPenalty*deadSeverity*.82:0,deadRaw=Math.abs(computedDeadPenalty)<.005?0:computedDeadPenalty;
+  const bridgeOwners=owners.filter(owner=>(phaseDiagnostics.early.activeOwners.includes(owner)&&phaseDiagnostics.mid.activeOwners.includes(owner))||(phaseDiagnostics.mid.activeOwners.includes(owner)&&phaseDiagnostics.late.activeOwners.includes(owner)));
+  const transitions=[{id:"mid-window-continuity",from:"early",to:"late",status:deadRaw<-.005?"dead-window":"coherent",delta:midDrop,bridgeOwners,rawPenalty:deadRaw,penalty:0,explanation:deadRaw<-.005?"前后阶段均有能力，但中期兑现曲线形成断层。":"三个阶段之间没有形成需要额外扣分的中期断层。"}];
+  const rawTotal=Object.values(phaseDiagnostics).reduce((sum,item)=>sum+item.rawPenalty,0)+transitions.reduce((sum,item)=>sum+item.rawPenalty,0),bounded=Math.max(-SCORING_CAPS.phaseWindows,rawTotal),scale=rawTotal<0?clamp(bounded/rawTotal,0,1):0;
+  for(const item of Object.values(phaseDiagnostics))item.penalty=Math.abs(item.rawPenalty*scale)<1e-12?0:item.rawPenalty*scale;
+  for(const item of transitions)item.penalty=Math.abs(item.rawPenalty*scale)<1e-12?0:item.rawPenalty*scale;
+  const scoreAdjust=Object.values(phaseDiagnostics).reduce((sum,item)=>sum+item.penalty,0)+transitions.reduce((sum,item)=>sum+item.penalty,0),teamPeak=Math.max(...TIME_PHASE_KEYS.map(phase=>phaseDiagnostics[phase].realized)),primary=TIME_PHASE_KEYS.reduce((best,phase)=>phaseDiagnostics[phase].realized>phaseDiagnostics[best].realized?phase:best,TIME_PHASE_KEYS[0]),peakPhases=TIME_PHASE_KEYS.filter(phase=>teamPeak-phaseDiagnostics[phase].realized<=TIME_WINDOW_THRESHOLDS.peakBand);
+  return {phases:phaseDiagnostics,transitions,peak:{phases:peakPhases,primary,score:teamPeak},heroCurves:owners.map(owner=>({owner,scores:{...normalized[owner]},peakPhases:[...heroPeaks[owner]]})),rawTotal,scale,scoreAdjust:Math.abs(scoreAdjust)<1e-12?0:scoreAdjust,unresolvedCount:Object.values(phaseDiagnostics).filter(item=>item.penalty<-.000001).length+transitions.filter(item=>item.penalty<-.000001).length,schemaAudit};
+}
+function heroPhaseScore(profile,phase){
+  const weights=TIME_POSITION_PHASE_WEIGHTS[profile.lane]?.[phase];
+  if(!weights)throw new Error(`${profile.hero}·${profile.lane} 缺少 ${phase} 时间窗权重`);
+  const base=weights.reduce((sum,[path,weight])=>{
+    const value=getPath(profile.mechanics,path);
+    if(!Number.isFinite(value))throw new Error(`${profile.hero} 的时间窗机制 ${path} 不是有限数值`);
+    return sum+value*weight;
+  },0),tagAdjust=(profile.mechanics.tags||[]).reduce((sum,tag)=>sum+(TIME_TAG_PHASE_ADJUSTMENTS[tag]?.[phase]||0),0);
+  return clamp(base+tagAdjust);
+}
+function buildPhaseWindowMatrix(profiles){
+  const sorted=[...profiles].sort((a,b)=>String(a.hero).localeCompare(String(b.hero))||String(a.lane).localeCompare(String(b.lane))),totals={};
+  for(const profile of sorted)totals[profile.hero]=(totals[profile.hero]||0)+1;
+  const matrix={};
+  for(const [index,profile] of sorted.entries()){
+    const laneLabel=LANE_MAP[profile.lane]?.short||profile.lane||`槽位${index+1}`,baseKey=totals[profile.hero]>1?`${profile.hero}·${laneLabel}`:profile.hero;let owner=baseKey,suffix=2;
+    while(Object.prototype.hasOwnProperty.call(matrix,owner))owner=`${baseKey}#${suffix++}`;
+    matrix[owner]=Object.fromEntries(TIME_PHASE_KEYS.map(phase=>[phase,heroPhaseScore(profile,phase)]));
+  }
+  return matrix;
+}
+function phaseSignalsFromTeam(audit,interaction){
+  const d=audit.duties,m=interaction.metrics;
+  const raw={lanePriority:d.lanePriority,midPriority:d.midPriority,invade:d.invade,waveClear:d.waveClear,objectiveControl:d.objectiveControl,engage:d.engage,visionPressure:d.visionPressure,sustainedDamage:d.sustainedDamage,protection:d.protection,frontLine:d.frontLine,mobility:m.mobility,followUp:m.followUp};
+  /* 浮点求和会随 Pick 数组排列产生极小尾差；阶段模型先规范化信号，保证纯函数结果可复现。 */
+  return Object.fromEntries(Object.entries(raw).map(([key,value])=>[key,Number(value.toFixed(8))]));
+}
+function analyzeTeamPhaseWindows(profiles,audit,interaction,coveredSignals=[]){return analyzePhaseWindowsMatrix(buildPhaseWindowMatrix(profiles),PHASE_WINDOW_RULES,{aggregateSignals:phaseSignalsFromTeam(audit,interaction),coveredSignals:coveredSignals.filter(key=>PHASE_SIGNAL_KEYS.includes(key))});}
+function comparePhaseWindows(blue,red){
+  const phases=Object.fromEntries(TIME_PHASE_KEYS.map(phase=>{
+    const blueScore=blue.phases[phase].realized,redScore=red.phases[phase].realized,delta=blueScore-redScore;
+    return [phase,{phase,blue:blueScore,red:redScore,delta,initiative:Math.abs(delta)<.25?"contested":delta>0?"blue":"red"}];
+  })),sign=delta=>Math.abs(delta)<.25?0:delta>0?1:-1,crossovers=[];let previous=null;
+  for(const phase of TIME_PHASE_KEYS){
+    const current=sign(phases[phase].delta);
+    if(!current)continue;
+    if(previous&&previous.sign!==current)crossovers.push({from:previous.phase,to:phase,fromLeader:previous.sign>0?"blue":"red",toLeader:current>0?"blue":"red",throughContested:TIME_PHASE_KEYS.indexOf(phase)-TIME_PHASE_KEYS.indexOf(previous.phase)>1});
+    previous={phase,sign:current};
+  }
+  return {phases,crossovers};
+}
+
 /* 通用威胁—应对只处理敌我之间尚未解决的关系，不重复奖励已经进入基础分的绝对职责。 */
 const INTERACTION_METRIC_KEYS=["mobility","rangePressure","zoneControl","followUp","engageDepth","controlDepth","carrySafety","carryExposure"];
 const THREAT_RESPONSE_METRIC_KEYS=[...new Set([...Object.keys(TEAM_DUTY_AUDIT.labels),...INTERACTION_METRIC_KEYS])];
@@ -2808,15 +3034,15 @@ function applyConditionalRules(ally,enemy){
 }
 
 function auditStructure(audit,profiles){
-  const d=audit.duties,notes=[],critical=[];let structureAdjust=0,resourceAdjust=0;
-  const add=(points,text,criticalFlag=true)=>{structureAdjust+=points;(criticalFlag?critical:notes).push(text);};
-  if(d.frontLine<4.65)add(-3,"前排不足：远古资源占坑和第一轮承伤无人稳定完成。");else if(d.frontLine<5.4)add(-1.1,"前排偏薄，第一轮技能交换后阵型容易整体后退。");
+  const d=audit.duties,notes=[],critical=[],scoredSignals=new Set();let structureAdjust=0,resourceAdjust=0;
+  const add=(points,text,criticalFlag=true,signals=[])=>{structureAdjust+=points;(criticalFlag?critical:notes).push(text);for(const signal of signals)scoredSignals.add(signal);};
+  if(d.frontLine<4.65)add(-3,"前排不足：远古资源占坑和第一轮承伤无人稳定完成。",true,["frontLine"]);else if(d.frontLine<5.4)add(-1.1,"前排偏薄，第一轮技能交换后阵型容易整体后退。",true,["frontLine"]);
   if(d.control<4.75)add(-1.7,"控制不足：优势时留不住人，劣势时也难阻止越塔或强开。");
-  if(d.engage<4.75&&d.counterEngage<4.85)add(-2,"主动开团和反开都不足，阵容只能依赖视野埋伏或对手先失误。");
-  if(d.protection<4.8&&profiles.some(p=>p.mechanics.economy.goldDemand>=7.8))add(-1.5,"高经济核心缺少第二层保护，输出环境容易被多点进场破坏。");
-  if(d.sustainedDamage<5.25)add(-1.8,"持续输出不足，技能真空期难以处理前排或快速终结远古资源。");
-  if(d.waveClear<4.9)add(-1.5,"清线不足，逆风外塔掉落后很难安全收线并维持野区入口。");
-  if(d.objectiveControl<4.75)add(-1.25,"资源速度与占坑能力不足，开龙逼团和惩击环境都不稳定。");
+  if(d.engage<4.75&&d.counterEngage<4.85)add(-2,"主动开团和反开都不足，阵容只能依赖视野埋伏或对手先失误。",true,["engage"]);
+  if(d.protection<4.8&&profiles.some(p=>p.mechanics.economy.goldDemand>=7.8))add(-1.5,"高经济核心缺少第二层保护，输出环境容易被多点进场破坏。",true,["protection"]);
+  if(d.sustainedDamage<5.25)add(-1.8,"持续输出不足，技能真空期难以处理前排或快速终结远古资源。",true,["sustainedDamage"]);
+  if(d.waveClear<4.9)add(-1.5,"清线不足，逆风外塔掉落后很难安全收线并维持野区入口。",true,["waveClear"]);
+  if(d.objectiveControl<4.75)add(-1.25,"资源速度与占坑能力不足，开龙逼团和惩击环境都不稳定。",true,["objectiveControl"]);
   if(audit.resourceConflict>7.2){resourceAdjust-=3.2;critical.push("多名高经济核心同时争夺兵线与野区，关键装备时间会互相拖慢。");}
   else if(audit.resourceConflict>5.8){resourceAdjust-=1.5;notes.push("经济需求偏高，需要明确让线、转线和野区分配优先级。");}
   if(audit.levelConflict>7){resourceAdjust-=1;notes.push("等级需求重叠，前中期分线与野区经验分配存在冲突。");}
@@ -2824,7 +3050,7 @@ function auditStructure(audit,profiles){
   if((physical===5||magic===5)&&mixed===0)add(-1.6,`伤害几乎为纯${physical===5?"物理":"法术"}，对手防装收益明显提高。`,false);
   structureAdjust=clamp(structureAdjust,SCORING_CAPS.structurePenalty,3);resourceAdjust=clamp(resourceAdjust,SCORING_CAPS.resourcePenalty,0);
   if(!critical.length)notes.push("未发现需要按英雄数量机械处罚的结构问题；职责是否闭环由实际机制决定。");
-  return {structureAdjust,resourceAdjust,notes,critical};
+  return {structureAdjust,resourceAdjust,notes,critical,scoredSignals:[...scoredSignals]};
 }
 function teamDimensions(audit){const d=audit.duties;return {
   lane:avgValues([d.lanePriority,d.midPriority,d.sideLane])*10,
@@ -2849,21 +3075,20 @@ function aggregateTeam(team,picks=currentGame()[team].picks,enemyPicks=currentGa
   const rawAlly=prepared.ally||buildTeamShell(team,picks),rawEnemy=prepared.enemy||buildTeamShell(team==="blue"?"red":"blue",enemyPicks);
   const profiles=picks.map(pick=>heroTacticalProfile(pick,{allyAudit:rawAlly.audit,enemyAudit:rawEnemy.audit}));
   const ally={team,profiles,audit:computeTeamDutyAudit(profiles),interaction:computeInteractionMetrics(profiles)},enemy={...rawEnemy};
-  const rules=applyConditionalRules(ally,enemy),threatResponse=evaluateThreatResponses(ally,enemy,rules.channels.counter),dutyOwnership=analyzeDutyOwnership(profiles,ally.audit),baseDims=teamDimensions(ally.audit),dims={...baseDims};
+  const rules=applyConditionalRules(ally,enemy),threatResponse=evaluateThreatResponses(ally,enemy,rules.channels.counter),dutyOwnership=analyzeDutyOwnership(profiles,ally.audit),structural=auditStructure(ally.audit,profiles),phaseWindows=analyzeTeamPhaseWindows(profiles,ally.audit,ally.interaction,structural.scoredSignals),baseDims=teamDimensions(ally.audit),dims={...baseDims};
   for(const [key,delta] of Object.entries(rules.dimensionAdjust))if(key in dims)dims[key]=clamp(dims[key]+delta,25,92);
   for(const key of Object.keys(dims))dims[key]=clamp(dims[key],25,92);
-  const structural=auditStructure(ally.audit,profiles);
   const laneAdjust=clamp(profiles.reduce((sum,p)=>sum+p.fit.scoreAdjust,0),-9,SCORING_CAPS.flexBenefit),priorAdjust=clamp(profiles.reduce((sum,p)=>sum+p.meta.adj,0),-2,SCORING_CAPS.versionPrior);
   const mechanicsAdjust=clamp((Math.max(...Object.values(ally.audit.duties))-6.5)*.24,-.5,1),ladderAdjust=0;
   /* 条件规则的维度修正只解释战术方向；规则标量只在账本计一次，避免维度与 scoreAdjust 双重计分。 */
-  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,dutyConcurrency:dutyOwnership.scoreAdjust,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
+  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,dutyConcurrency:dutyOwnership.scoreAdjust,phaseWindows:phaseWindows.scoreAdjust,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
   const powerAdjust=Object.entries(scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0),finalScore=scoreBreakdown.baseStructure+powerAdjust;
   const mechanicCoverage=avgValues(profiles.map(p=>p.mechanics.evidence.confidence)),proCoverage=profiles.filter(p=>p.meta.professional.status==="exact").length/5,laneCoverage=avgValues(profiles.map(p=>p.fit.evidenceScore/100)),ladderCoverage=avgValues(profiles.map(p=>p.meta.ladder.confidence||0));
   const positionConfidenceAdjust=clamp(profiles.reduce((sum,p)=>sum+Math.min(0,p.fit.confidenceAdjust),0)*.45,-8,0),confidenceCorrection=clamp(positionConfidenceAdjust+rules.confidenceAdjust,-10,4);
   scoreBreakdown.confidenceCorrection=confidenceCorrection;
   const confidence=clamp(43+mechanicCoverage*22+proCoverage*11+laneCoverage*12+ladderCoverage*4+confidenceCorrection,38,90);
-  const avg={early:average(profiles,"early"),mid:average(profiles,"midgame"),late:average(profiles,"late"),engage:ally.audit.duties.engage,counter:ally.audit.duties.counterEngage,poke:ally.audit.duties.poke,reach:ally.audit.duties.backlineThreat,protect:ally.audit.duties.protection,front:ally.audit.duties.frontLine,control:ally.audit.duties.control,dps:ally.audit.duties.sustainedDamage},positionViability=summarizePositionViability(profiles);
-  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,dutyOwnership,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
+  const avg={early:phaseWindows.phases.early.realized,mid:phaseWindows.phases.mid.realized,late:phaseWindows.phases.late.realized,engage:ally.audit.duties.engage,counter:ally.audit.duties.counterEngage,poke:ally.audit.duties.poke,reach:ally.audit.duties.backlineThreat,protect:ally.audit.duties.protection,front:ally.audit.duties.frontLine,control:ally.audit.duties.control,dps:ally.audit.duties.sustainedDamage},positionViability=summarizePositionViability(profiles);
+  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,dutyOwnership,phaseWindows,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
 }
 function probabilityFromRawDiff(rawScoreDiff){
   const rawStructuralProbability=clamp(50+Math.tanh(rawScoreDiff/PROBABILITY_CALIBRATION.scale)*PROBABILITY_CALIBRATION.amplitude,PROBABILITY_CALIBRATION.min,PROBABILITY_CALIBRATION.max);
@@ -2878,7 +3103,7 @@ function evaluateLineups(bluePicks,redPicks){
   return {blue,red,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`${sourceById("kpl-summer-2026").sourceName}：理论覆盖 ${sourceById("kpl-summer-2026").sampleSize} 局；本地已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄`,ladder:"公开分层数据；样本量未披露，胜率按proxy处理",mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
 }
 function scoreBreakdownDiff(analysis){
-  const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","resourceConflict","structuralGaps"];
+  const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","phaseWindows","resourceConflict","structuralGaps"];
   return Object.fromEntries(keys.map(key=>[`${key}Diff`,Number((analysis.blue.scoreBreakdown[key]-analysis.red.scoreBreakdown[key]).toFixed(4))]));
 }
 window.debugCurrentDraftEvaluation=function(){
@@ -2886,7 +3111,7 @@ window.debugCurrentDraftEvaluation=function(){
   console.table([row]);return {analysis,row};
 };
 function analyzeDraft(){const g=currentGame();return evaluateLineups(g.blue.picks,g.red.picks);}
-function phaseScore(t,phase){if(phase==="early")return t.dims.lane*.45+t.dims.tempo*.4+t.dims.objective*.15;if(phase==="mid")return t.dims.tempo*.3+t.dims.teamfight*.3+t.dims.objective*.2+t.dims.pickoff*.2;return t.dims.scaling*.4+t.dims.teamfight*.3+t.dims.resilience*.2+t.dims.poke*.1;}
+function phaseScore(t,phase){const value=t?.phaseWindows?.phases?.[phase]?.realized;if(!Number.isFinite(value))throw new Error(`缺少 ${phase} 时间窗结果`);return value;}
 function dimReason(key,winner,loser,diff){
   const side=teamLabel(winner.team),other=teamLabel(loser.team),d=Math.round(Math.abs(diff));
   const text={lane:`${side}的首轮线权、清线和边线处理更完整`,tempo:`${side}的转线、野区入侵和资源启动链条更顺`,teamfight:`${side}的前排、开团、控制与持续输出衔接更完整`,poke:`${side}更容易在塔前和龙坑先制造血量差`,pickoff:`${side}的视野压迫、爆发与后排威胁更适合抓单`,scaling:`${side}的持续输出、保护和后期转换更稳定`,objective:`${side}的资源速度、占坑前排和龙坑控制更好`,resilience:`${side}的前排、保护、反开与回复更充足`};
@@ -2898,7 +3123,10 @@ function teamWinConditions(team,enemy){
   const map={lane:"利用首轮线权提前落位河道，不让对手无成本换资源",tempo:"把第一次主动技能命中转化为入侵、推塔或资源，而不是只换人头",teamfight:"围绕关键技能同步进场，避免前后排脱节",poke:"先消耗再开龙逼团，拒绝满状态五五正面",pickoff:"用边线与视野制造少打多，优先处理无位移核心",scaling:"控制死亡数并交换资源，把决胜点拖到核心装备完成",objective:"先占龙坑入口与草丛，用资源迫使对手进入预设阵型",resilience:"保留反开技能处理第二波进场，不在第一轮拉扯中交空全部技能"};
   const conditions=sorted.map(key=>map[key]),enemyWeak=Object.entries(enemy.dims).sort((a,b)=>a[1]-b[1])[0][0];conditions.push(`持续攻击对手最薄弱的“${Object.fromEntries(DIMENSIONS)[enemyWeak]}”，避免与其最强点硬换`);return conditions;
 }
-function phaseBox(label,key,blue,red){const b=phaseScore(blue,key),r=phaseScore(red,key),delta=b-r,gap=Math.abs(delta),side=escapeText(teamLabel(delta>0?"blue":"red")),verdict=gap<1.5?"接近均势":gap<5?`${side}占主动`:gap<10?`${side}明显占优`:`${side}拥有强窗口`;const detail=key==="early"?"首轮线权、河道站位与第一片野区":key==="mid"?"转线速度、掉点惩罚与关键资源逼团":"正面容错、兵线处理与核心输出环境";return `<div class="timeBox"><strong>${label}：${verdict}</strong><span>关注${detail}。阶段差值 ${Math.abs(delta).toFixed(1)}。</span></div>`;}
+function phaseBox(label,key,blue,red){
+  const b=phaseScore(blue,key),r=phaseScore(red,key),delta=b-r,gap=Math.abs(delta),side=escapeText(teamLabel(delta>0?"blue":"red")),verdict=gap<.25?"接近均势":gap<.65?`${side}占主动`:gap<1.2?`${side}明显占优`:`${side}拥有强窗口`,detail=key==="early"?"首轮线权、河道站位与第一片野区":key==="mid"?"转线速度、掉点惩罚与关键资源逼团":"正面容错、兵线处理与核心输出环境";
+  return `<div class="timeBox"><strong>${label}：${verdict}</strong><span>${escapeText(teamLabel("blue"))} ${b.toFixed(1)} / ${escapeText(teamLabel("red"))} ${r.toFixed(1)}；关注${detail}。阶段差值 ${gap.toFixed(1)}。</span></div>`;
+}
 function verdictText(prob,winner){const edge=Math.abs(prob-50),side=teamLabel(winner),label=PROBABILITY_CALIBRATION.status==="validated"?"BP":"结构倾向";if(edge<=3)return `${label}接近均势`;if(edge<=8)return `${side} ${label}小优`;if(edge<=15)return `${side} ${label}明显优势`;if(edge<=24)return `${side} ${label}强势领先`;return `${side} ${label}结构优势显著`;}
 function crossExamination(a,winner){
   const win=winner==="blue"?a.blue:a.red,lose=winner==="blue"?a.red:a.blue,edge=Math.abs(a.blueProb-50),loserName=teamLabel(lose.team),winnerName=teamLabel(win.team),blueReady=a.blue.positionViability.professionalReady,redReady=a.red.positionViability.professionalReady,lines=[];
@@ -2934,7 +3162,22 @@ function dutyOwnershipLines(team){
   if(lines.length===1)lines.push("关键并发职责由不同英雄承担，未发现需要额外计分的冲突。");
   return lines;
 }
-function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",dutyConcurrency:"职责并发冲突",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正",confidenceCorrection:"置信度修正（百分点）"},format=(value,key)=>{const digits=key==="dutyConcurrency"&&Math.abs(value)>.000001&&Math.abs(value)<.05?2:1,zeroThreshold=.5*(10**-digits),rounded=Math.abs(value)<zeroThreshold?0:value;return `${rounded>0&&key!=="baseStructure"?"+":""}${rounded.toFixed(digits)}`;};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${format(b,key)}</td><td>${label}</td><td>${format(r,key)}</td></tr>`;}).join("");}
+function phaseWindowLines(team){
+  const model=team.phaseWindows,lines=TIME_PHASE_KEYS.map(phase=>{
+    const item=model.phases[phase],contributors=item.contributors.map(entry=>entry.owner).join("、"),status=item.status==="unrealized"?`兑现条件不足（${item.penalty.toFixed(2)}）`:item.status==="partly-covered"?`部分同源缺口已由结构账本覆盖，剩余修正 ${item.penalty.toFixed(2)}`:item.status==="covered-by-structure"?"同源缺口已由结构账本完整覆盖":"兑现条件匹配";
+    return `${TIME_PHASE_LABELS[phase]}｜结构指数 ${item.realized.toFixed(1)} / 10，潜力 ${item.potential.toFixed(1)}；主要贡献 ${contributors}；${status}。`;
+  });
+  const gap=model.transitions.find(item=>item.status==="dead-window"&&item.penalty<-.000001);
+  if(gap)lines.push(`节奏衔接｜中期相对前后窗口下陷 ${gap.delta.toFixed(1)}，形成转换断层（${gap.penalty.toFixed(2)}）。`);
+  else{const near=model.peak.phases.filter(phase=>phase!==model.peak.primary);lines.push(`节奏衔接｜精确峰值位于${TIME_PHASE_LABELS[model.peak.primary]}${near.length?`，${near.map(phase=>TIME_PHASE_LABELS[phase]).join("、")}处于近峰平台`:""}；未发现需额外计分的中期断层。`);}
+  return lines;
+}
+function phaseComparisonLines(blue,red){
+  const comparison=comparePhaseWindows(blue.phaseWindows,red.phaseWindows);
+  if(!comparison.crossovers.length)return ["敌我转换｜三个分析窗口内没有出现明确的主动方反转；阶段指数只表示结构节奏，不是阶段胜率。"];
+  return comparison.crossovers.map(item=>`敌我转换｜${TIME_PHASE_LABELS[item.from]}由${teamLabel(item.fromLeader)}主动，至${TIME_PHASE_LABELS[item.to]}转为${teamLabel(item.toLeader)}主动；这表示结构窗口交接，不是阶段胜率。`);
+}
+function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",dutyConcurrency:"职责并发冲突",phaseWindows:"时间窗衔接",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正",confidenceCorrection:"置信度修正（百分点）"},format=(value,key)=>{const digits=["dutyConcurrency","phaseWindows"].includes(key)&&Math.abs(value)>.000001&&Math.abs(value)<.05?2:1,zeroThreshold=.5*(10**-digits),rounded=Math.abs(value)<zeroThreshold?0:value;return `${rounded>0&&key!=="baseStructure"?"+":""}${rounded.toFixed(digits)}`;};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${format(b,key)}</td><td>${label}</td><td>${format(r,key)}</td></tr>`;}).join("");}
 function showDraftEvaluation(){
   const g=currentGame(),missing=[];
   for(const team of ["blue","red"]){if(!teamPicksLocked(team,g))missing.push(`${teamLabel(team)}尚未选满五人`);const assigned=new Set(g[team].picks.map(p=>p?.lane).filter(Boolean));if(assigned.size<5)missing.push(`${teamLabel(team)}尚未完成五个位置分配`);}
@@ -2943,7 +3186,7 @@ function showDraftEvaluation(){
   const winner=a.blueProb>=50?"blue":"red",verdict=verdictText(a.blueProb,winner),interrogation=crossExamination(a,winner);
   const rows=DIMENSIONS.map(([key,label])=>{const b=Math.round(blue.dims[key]),r=Math.round(red.dims[key]);return `<tr><td class="${b>r?"scoreWin":b<r?"scoreLose":""}">${b}</td><td>${label}</td><td class="${r>b?"scoreWin":r<b?"scoreLose":""}">${r}</td></tr>`;}).join("");
   const heroLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}·${LANE_MAP[p.lane].short}`).join(" / "),metaLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}：${p.meta.tier}${p.meta.adj?`（${p.meta.adj>0?"+":""}${p.meta.adj.toFixed(2)}）`:""}`).join("　");
-  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
+  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
   const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}降低置信度；${p.meta.note}`)];
   const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"结构胜算":"结构倾向";
   openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
@@ -2959,6 +3202,7 @@ function showDraftEvaluation(){
       <section class="reportCard"><h3>阵容职责审计 · ${escapeText(teamLabel("blue"))}</h3><ul>${dutyLines(blue).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>阵容职责审计 · ${escapeText(teamLabel("red"))}</h3><ul>${dutyLines(red).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>职责所有者与并发冲突</h3><ul>${[...dutyOwnershipLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...dutyOwnershipLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
+      <section class="reportCard"><h3>强势窗口与节奏兑现</h3><ul>${[...phaseWindowLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...phaseWindowLines(red).map(x=>`${teamLabel("red")}：${x}`),...phaseComparisonLines(blue,red)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>条件化体系与通用 Counter</h3><ul>${[...ruleLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...ruleLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>非常规分路判读</h3><ul>${[...laneFitLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...laneFitLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>绝对位置可用性</h3><ul><li>${escapeText(teamLabel("blue"))}：${escapeText(blue.positionViability.absoluteWarning)}</li><li>${escapeText(teamLabel("red"))}：${escapeText(red.positionViability.absoluteWarning)}</li>${a.absoluteWarnings.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
@@ -3530,7 +3774,11 @@ function installTestApi(){
       threatResponseRules:typeof THREAT_RESPONSE_RULES==="undefined"?[]:THREAT_RESPONSE_RULES,
       threatMetricKeys:typeof THREAT_RESPONSE_METRIC_KEYS==="undefined"?[]:THREAT_RESPONSE_METRIC_KEYS,
       dutyOwnershipKeys:typeof DUTY_OWNERSHIP_KEYS==="undefined"?[]:DUTY_OWNERSHIP_KEYS,
-      dutyConcurrencyRules:typeof DUTY_CONCURRENCY_RULES==="undefined"?[]:DUTY_CONCURRENCY_RULES
+      dutyConcurrencyRules:typeof DUTY_CONCURRENCY_RULES==="undefined"?[]:DUTY_CONCURRENCY_RULES,
+      phaseKeys:typeof TIME_PHASE_KEYS==="undefined"?[]:TIME_PHASE_KEYS,
+      phaseSignalKeys:typeof PHASE_SIGNAL_KEYS==="undefined"?[]:PHASE_SIGNAL_KEYS,
+      phaseWindowRules:typeof PHASE_WINDOW_RULES==="undefined"?[]:PHASE_WINDOW_RULES,
+      phasePositionWeights:typeof TIME_POSITION_PHASE_WEIGHTS==="undefined"?{}:TIME_POSITION_PHASE_WEIGHTS
     }),
     evaluate:(bluePicks,redPicks)=>clone(evaluateLineups(clone(bluePicks),clone(redPicks))),
     threatResponse:(allySide,enemySide,existingCounter=0)=>{
@@ -3540,9 +3788,18 @@ function installTestApi(){
     auditThreatRules:rules=>typeof auditThreatResponseRules==="function"?clone(auditThreatResponseRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["通用威胁—应对规则尚未安装"]},
     auditConditionalRules:rules=>typeof auditConditionalPickRules==="function"?clone(auditConditionalPickRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["条件化规则审计尚未安装"]},
     auditDutyRules:rules=>typeof auditDutyConcurrencyRules==="function"?clone(auditDutyConcurrencyRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["职责并发规则审计尚未安装"]},
+    auditPhaseRules:(rules,weights)=>typeof auditPhaseWindowRules==="function"?clone(auditPhaseWindowRules(rules===undefined?undefined:clone(rules),weights===undefined?undefined:clone(weights))):{passed:false,errors:["时间窗规则审计尚未安装"]},
     dutyOwnership:(matrix,rules,options)=>{
       if(typeof analyzeDutyOwnershipMatrix!=="function")throw new Error("职责所有者模型尚未安装");
       return clone(analyzeDutyOwnershipMatrix(clone(matrix),rules===undefined?undefined:clone(rules),options===undefined?undefined:clone(options)));
+    },
+    phaseWindows:(matrix,rules,options)=>{
+      if(typeof analyzePhaseWindowsMatrix!=="function")throw new Error("时间窗模型尚未安装");
+      return clone(analyzePhaseWindowsMatrix(clone(matrix),rules===undefined?undefined:clone(rules),options===undefined?undefined:clone(options)));
+    },
+    comparePhaseWindows:(blue,red)=>{
+      if(typeof comparePhaseWindows!=="function")throw new Error("时间窗对比模型尚未安装");
+      return clone(comparePhaseWindows(clone(blue),clone(red)));
     },
     uiState:()=>clone({activeFilter,query,editingBan,pendingHero,currentStep:currentStep(),imageMode}),
     status:name=>clone(heroStatus(heroByName(name))),
