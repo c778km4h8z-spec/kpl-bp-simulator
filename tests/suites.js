@@ -310,6 +310,15 @@ async function modeSuite(ctx,suite){
     assertion(game.blue.bans.every(x=>x===null)&&game.red.bans.every(x=>x===null),"巅峰对决产生 Ban 数据");
   });
 
+  await runCase(suite,"巅峰对决同队重复英雄仍可生成赛训报告",()=>{
+    ctx.reset();const fixture=ctx.state(),game=fixture.games[6],repeat=evaluationDraft("小乔","小乔","小乔","小乔","小乔");
+    fixture.gameIndex=6;game.blue.picks=clone(repeat);game.red.picks=clone(repeat);game.stepIndex=10;game.complete=true;ctx.api().replaceState(fixture);
+    let reportText="";ctx.win().showDraftEvaluation();
+    try{reportText=ctx.win().document.querySelector("#modal").textContent;assertion(reportText.includes("职责所有者与并发冲突")&&!reportText.includes("暂时无法评审"),"巅峰重复英雄无法生成完整评审报告");}
+    finally{ctx.win().closeModal();}
+    assertion(ctx.api().errors().length===0,"巅峰重复英雄评审产生运行时错误",JSON.stringify(ctx.api().errors()));
+  });
+
   await runCase(suite,"重置整场比赛清空所有模式状态",()=>{
     ctx.reset();ctx.runActions(6);ctx.win().setGameIndex(6);ctx.runActions(2);ctx.win().resetAll();
     ctx.win().document.querySelector("#confirmAction").click();
@@ -530,7 +539,7 @@ async function evaluationSuite(ctx,suite){
   });
 
   await runCase(suite,"固定种子多阵容压力测试保持对称和有限",()=>{
-    const lanes=["top","jungle","mid","farm","roam"],heroes=defs().heroes,cap=defs().scoringCaps.counter;
+    const lanes=["top","jungle","mid","farm","roam"],heroes=defs().heroes,cap=defs().scoringCaps.counter,dutyCap=defs().scoringCaps.dutyConcurrency,ownershipCoverage={resolvedByBackup:0,naturallyResolved:0,absoluteGap:0};
     const makeDraft=(seed,used)=>lanes.map((lane,laneIndex)=>{
       const pool=heroes.filter(hero=>hero.lanes.includes(lane));
       for(let offset=0;offset<pool.length;offset++){
@@ -547,8 +556,20 @@ async function evaluationSuite(ctx,suite){
         const groups=team.threatResponse.entries.map(item=>item.group);
         assertion(new Set(groups).size===groups.length,`种子 ${seed} 存在重复关系组`);
         assertion(team.scoreBreakdown.counter>=-cap-1e-8&&team.scoreBreakdown.counter<=cap+1e-8,`种子 ${seed} Counter 越界`);
+        assertion(team.scoreBreakdown.dutyConcurrency<=1e-8&&team.scoreBreakdown.dutyConcurrency>=-dutyCap-1e-8,`种子 ${seed} 职责并发越界`);
+        assertion(Math.abs(team.dutyOwnership.relations.reduce((sum,item)=>sum+item.penalty,0)-team.scoreBreakdown.dutyConcurrency)<1e-8,`种子 ${seed} 职责关系与账本不闭合`);
+        const activeGroups=team.dutyOwnership.relations.filter(item=>item.penalty<-.000001).map(item=>item.stackGroup);
+        assertion(new Set(activeGroups).size===activeGroups.length,`种子 ${seed} 同组职责冲突重复计分`);
+        for(const relation of team.dutyOwnership.relations){
+          if(relation.status==="resolved-by-backup")ownershipCoverage.resolvedByBackup++;
+          else if(relation.status==="naturally-resolved")ownershipCoverage.naturallyResolved++;
+          else if(relation.status==="absolute-gap")ownershipCoverage.absoluteGap++;
+          const aggregateGap=relation.soloAssignments.some(owner=>team.audit.duties[owner.duty]<owner.threshold);
+          if(aggregateGap)assertion(relation.status==="absolute-gap"&&relation.penalty===0,`种子 ${seed} 的绝对职责缺口被并发层重复计分`);
+        }
       }
     }
+    assertion(ownershipCoverage.resolvedByBackup>0&&ownershipCoverage.naturallyResolved>0&&ownershipCoverage.absoluteGap>0,"真实阵容压力样本没有覆盖替补、自然分工与绝对缺口路径",JSON.stringify(ownershipCoverage));
   });
 
   await runCase(suite,"通用关系不能恢复不受支持的位置",()=>{
@@ -570,6 +591,122 @@ async function evaluationSuite(ctx,suite){
   });
 }
 
+async function ownershipSuite(ctx,suite){
+  const defs=()=>ctx.defs(),heroes=["A","B","C","D","E"];
+  const matrix=(value=3,patches={})=>Object.fromEntries(heroes.map(hero=>[hero,Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,patches[hero]?.[key]??value]))]));
+  const signature=result=>(result.relations||[]).map(item=>`${item.id}:${item.status}:${item.assignments.map(owner=>`${owner.duty}=${owner.hero}`).join(",")}:${Number(item.penalty).toFixed(6)}`).sort();
+  const normalizedPair=duties=>[...duties].sort().join("::"),requiredPairs=["engage::protection","backlineThreat::protection","sustainedDamage::visionPressure","objectiveControl::sideLane"].map(pair=>pair.split("::").sort().join("::"));
+  const penaltySum=result=>(result.relations||[]).reduce((sum,item)=>sum+Number(item.penalty||0),0);
+
+  await runCase(suite,"职责并发规则 Schema 完整且不包含英雄名",()=>{
+    const rules=defs().dutyConcurrencyRules,audit=ctx.api().auditDutyRules();
+    assertion(rules.length>=4,"职责并发规则不足四类");
+    assertion(new Set(rules.map(rule=>rule.id)).size===rules.length,"职责并发规则 ID 重复");
+    const pairs=new Set(rules.map(rule=>normalizedPair(rule.duties)));
+    assertion(requiredPairs.every(pair=>pairs.has(pair)),"缺少约定的职责并发组合",JSON.stringify([...pairs]));
+    assertion(rules.every(rule=>!("hero" in rule)&&!("heroesAny" in rule)&&!("heroesAll" in rule)),"职责并发规则包含英雄名条件");
+    assertion(audit.passed&&audit.errors.length===0,"职责并发 Schema 审计失败",JSON.stringify(audit.errors));
+    const broken=clone(rules);broken[0].duties[0]="unknownDuty";const rejected=ctx.api().auditDutyRules(broken);
+    assertion(!rejected.passed&&rejected.errors.some(error=>error.includes("unknownDuty")),"未知职责没有被 Schema 审计拒绝");
+    const nested=clone(rules);nested[0].conditions={selector:{heroName:"测试英雄"}};const nestedRejected=ctx.api().auditDutyRules(nested);
+    assertion(!nestedRejected.passed&&nestedRejected.errors.some(error=>error.includes("heroName")),"嵌套英雄名条件没有被 Schema 审计拒绝");
+    const duplicate=clone(rules);duplicate.push({...clone(rules[0]),id:"reverse-duplicate",duties:[...rules[0].duties].reverse()});const duplicateRejected=ctx.api().auditDutyRules(duplicate);
+    assertion(!duplicateRejected.passed&&duplicateRejected.errors.some(error=>error.includes("重复声明职责组合")),"反向重复职责组合没有被拒绝");
+  });
+
+  await runCase(suite,"单一英雄包办互斥职责会产生并发处罚",()=>{
+    const overloaded=matrix(2,{A:Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,9]))}),result=ctx.api().dutyOwnership(overloaded);
+    assertion(result.scoreAdjust<0,"职责过载没有产生处罚");
+    assertion(result.relations.length===defs().dutyConcurrencyRules.length,"并发关系没有覆盖全部规则");
+    assertion(result.relations.some(item=>item.status==="unresolved"&&item.penalty<0),"没有输出未解决的职责冲突");
+    assertion(result.relations.every(item=>item.assignments.length===2&&item.assignments.every(owner=>heroes.includes(owner.hero))),"职责所有者归因无效");
+    assertion(defs().dutyOwnershipKeys.every(key=>result.ownership[key]?.primary?.hero==="A"&&result.ownership[key].backups.length===2),"主责或替补所有者没有完整输出");
+    assertion(Math.abs(penaltySum(result)-result.scoreAdjust)<1e-9,"关系处罚与职责账本不闭合");
+    assertion(result.scoreAdjust>=-defs().scoringCaps.dutyConcurrency,"职责并发处罚超过总上限");
+  });
+
+  await runCase(suite,"互补职责所有者不会被机械处罚",()=>{
+    const complementary=matrix(3,{A:{frontLine:9,engage:9,sideLane:9},B:{protection:9,counterEngage:9,objectiveControl:9},C:{backlineThreat:9,tankDamage:9},D:{visionPressure:9,waveClear:9},E:{sustainedDamage:9,control:9}}),result=ctx.api().dutyOwnership(complementary);
+    assertion(result.scoreAdjust===0,"职责已由不同英雄承担却仍被处罚",JSON.stringify(result.relations));
+    assertion(result.relations.length===defs().dutyConcurrencyRules.length,"互补阵容没有生成完整关系");
+    assertion(result.relations.every(item=>item.status!=="unresolved"),"互补阵容仍存在未解决冲突");
+    assertion(result.ownership.engage.primary.hero==="A"&&result.ownership.protection.primary.hero==="B"&&result.ownership.backlineThreat.primary.hero==="C"&&result.ownership.visionPressure.primary.hero==="D"&&result.ownership.sustainedDamage.primary.hero==="E","互补阵容主责识别错误");
+  });
+
+  await runCase(suite,"可靠替补只能降低而不能增加并发处罚",()=>{
+    const overloaded=matrix(2,{A:Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,9]))});
+    const backups=clone(overloaded);Object.assign(backups.B,{protection:8.5});Object.assign(backups.C,{sustainedDamage:8.5});Object.assign(backups.D,{objectiveControl:8.5});
+    const before=ctx.api().dutyOwnership(overloaded),after=ctx.api().dutyOwnership(backups);
+    assertion(after.scoreAdjust>before.scoreAdjust&&after.scoreAdjust===0,"可靠替补没有严格消除并发处罚",`${before.scoreAdjust} -> ${after.scoreAdjust}`);
+    assertion(after.unresolvedCount===0&&before.unresolvedCount>0,"可靠替补没有清除入账冲突");
+    assertion(after.relations.some(item=>item.status==="resolved-by-backup"),"可靠替补没有形成可解释分工");
+  });
+
+  await runCase(suite,"绝对职责缺口不在并发账本重复扣分",()=>{
+    const result=ctx.api().dutyOwnership(matrix(2));
+    assertion(result.scoreAdjust===0&&result.unresolvedCount===0,"绝对缺口被重复计入并发处罚");
+    assertion(result.relations.length===defs().dutyConcurrencyRules.length&&result.relations.every(item=>item.status==="absolute-gap"&&item.penalty===0),"绝对缺口状态或罚分错误",JSON.stringify(result.relations));
+    const concentrated=matrix(0,{A:Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,9]))}),aggregateDuties=Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,4]));
+    const aggregateGap=ctx.api().dutyOwnership(concentrated,undefined,{aggregateDuties});
+    assertion(aggregateGap.scoreAdjust===0&&aggregateGap.relations.every(item=>item.status==="absolute-gap"&&item.penalty===0),"团队聚合缺口仍被个人高值重复处罚");
+  });
+
+  await runCase(suite,"能力矩阵顺序不影响职责分配",()=>{
+    const source=matrix(2,{A:Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,9])),B:{protection:8},C:{sustainedDamage:8},D:{objectiveControl:8}}),snapshot=clone(source),forward=ctx.api().dutyOwnership(source),reverse=ctx.api().dutyOwnership(Object.fromEntries(Object.entries(source).reverse())),ruleReverse=ctx.api().dutyOwnership(source,[...defs().dutyConcurrencyRules].reverse());
+    assertion(Math.abs(forward.scoreAdjust-reverse.scoreAdjust)<1e-9,"英雄顺序改变职责处罚");
+    assertion(equal(signature(forward),signature(reverse)),"英雄顺序改变职责所有者或关系状态");
+    assertion(Math.abs(forward.scoreAdjust-ruleReverse.scoreAdjust)<1e-9&&equal(signature(forward),signature(ruleReverse)),"规则顺序改变职责结果");
+    assertion(equal(source,snapshot),"职责分析修改了输入矩阵");
+  });
+
+  await runCase(suite,"职责处罚封顶后关系与总账仍闭合",()=>{
+    const cap=defs().scoringCaps.dutyConcurrency,rules=clone(defs().dutyConcurrencyRules);
+    rules.forEach((rule,index)=>{rule.maxPenalty=cap;rule.stackGroup=`cap-probe-${index}`;rule.evidence.confidence=1;});
+    const result=ctx.api().dutyOwnership(matrix(0,{A:Object.fromEntries(defs().dutyOwnershipKeys.map(key=>[key,10]))}),rules);
+    assertion(result.rawTotal<-cap&&result.scale>0&&result.scale<1,"封顶探针没有触发按比例裁剪",JSON.stringify({rawTotal:result.rawTotal,scale:result.scale}));
+    assertion(Math.abs(result.scoreAdjust+cap)<1e-9,"职责并发总处罚没有正确封顶",String(result.scoreAdjust));
+    assertion(Math.abs(penaltySum(result)-result.scoreAdjust)<1e-9,"裁剪后关系处罚与总账不闭合");
+  });
+
+  await runCase(suite,"非法职责矩阵会快速失败",()=>{
+    const missing=matrix();delete missing.A.engage;let missingError="";try{ctx.api().dutyOwnership(missing);}catch(error){missingError=String(error.message||error);}
+    assertion(missingError.includes("engage")&&missingError.includes("有限数值"),"缺失职责没有失败",missingError);
+    const unknown=matrix();unknown.A.unknownDuty=5;let unknownError="";try{ctx.api().dutyOwnership(unknown);}catch(error){unknownError=String(error.message||error);}
+    assertion(unknownError.includes("unknownDuty"),"未知职责没有失败",unknownError);
+    const emptyName=matrix();emptyName[""]=clone(emptyName.A);let emptyNameError="";try{ctx.api().dutyOwnership(emptyName);}catch(error){emptyNameError=String(error.message||error);}
+    assertion(emptyNameError.includes("空英雄名称"),"空英雄名称没有失败",emptyNameError);
+  });
+
+  await runCase(suite,"真实阵容的未解决并发冲突进入独立账本",()=>{
+    const lineup=evaluationDraft("姬小满","暃","司空震","百里守约","大禹"),enemy=evaluationDraft("吕布","镜","王昭君","公孙离","牛魔"),team=ctx.api().evaluate(lineup,enemy).blue;
+    const relation=team.dutyOwnership.relations.find(item=>item.id==="side-objective-presence");
+    assertion(relation?.status==="unresolved"&&relation.penalty<0&&team.scoreBreakdown.dutyConcurrency<0,"真实阵容没有触发已知职责并发缺口",JSON.stringify(relation));
+    assertion(relation.soloAssignments.every(owner=>team.audit.duties[owner.duty]>=owner.threshold),"真实并发样本其实属于绝对职责缺口");
+    assertion(Math.abs(penaltySum(team.dutyOwnership)-team.scoreBreakdown.dutyConcurrency)<1e-9,"真实并发关系与独立账本不闭合");
+  });
+
+  await runCase(suite,"真实阵容接入独立职责账本且不恢复非法分路",()=>{
+    const result=ctx.api().evaluate(evaluationDraft("阿轲","镜","达摩","后羿","张飞"),evaluationDraft("吕布","赵云","王昭君","公孙离","牛魔")),team=result.blue,cap=defs().scoringCaps.dutyConcurrency;
+    assertion(team.dutyOwnership&&Array.isArray(team.dutyOwnership.relations),"真实评审没有职责所有者结果");
+    assertion(Number.isFinite(team.scoreBreakdown.dutyConcurrency)&&team.scoreBreakdown.dutyConcurrency<=0&&team.scoreBreakdown.dutyConcurrency>=-cap,"职责并发账本无效或越界");
+    assertion(!team.positionViability.professionalReady,"职责模型错误恢复了非法分路");
+    const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0);
+    assertion(Math.abs(team.finalScore-(team.scoreBreakdown.baseStructure+adjustments))<1e-8,"接入职责并发后账本不闭合");
+  });
+
+  await runCase(suite,"职责报告无重复、undefined或NaN",()=>{
+    const fixture=ctx.reset(),game=fixture.games[0];game.blue.picks=evaluationDraft("廉颇","镜","王昭君","后羿","张飞");game.red.picks=evaluationDraft("关羽","澜","不知火舞","公孙离","鬼谷子");game.stepIndex=20;game.complete=true;
+    ctx.api().replaceState(fixture);ctx.win().showDraftEvaluation();
+    try{
+      const modal=ctx.win().document.querySelector("#modal"),text=modal.textContent,card=[...modal.querySelectorAll(".reportCard")].find(item=>item.querySelector("h3")?.textContent.trim()==="职责所有者与并发冲突"),lines=card?[...card.querySelectorAll("li")].map(item=>item.textContent.trim()):[],negativeZeroCells=[...modal.querySelectorAll(".scoreTable td")].map(item=>item.textContent.trim()).filter(value=>/^-0(?:\.0+)?$/.test(value));
+      assertion(Boolean(card)&&lines.length>=2,"报告没有职责所有者模块或内容");
+      assertion(new Set(lines).size===lines.length,"职责报告出现重复结论",JSON.stringify(lines));
+      assertion(!text.includes("undefined")&&!text.includes("NaN")&&negativeZeroCells.length===0,"职责报告出现非法内容或负零",JSON.stringify(negativeZeroCells));
+      assertion(!text.includes("绝对缺口｜")&&!text.includes("同类合并｜"),"内部诊断重复污染简洁报告");
+    }finally{ctx.win().closeModal();}
+  });
+}
+
 async function legacySuite(ctx,suite){
   const checks=[
     ["原赛训评审测试",()=>ctx.win().runDraftEvaluationTests()],
@@ -586,7 +723,7 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,legacy:legacySuite};
+const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);

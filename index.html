@@ -1984,11 +1984,11 @@ function shortName(name){
 
 /* ===== 赛训评审：可解释战术模型 ===== */
 const EVAL_MODEL = {
-  name:"KPL DraftLab α0.4 · 威胁应对版",
+  name:"KPL DraftLab α0.5 · 职责所有者版",
   target:"双方选手均具备 KPL 级执行能力时的 BP 结构性胜算",
   dataWindow:"S44（2026-06-25）为版本基线；KPL夏季赛165局优先，KPL春季赛436局、KGL春季赛587局与挑战者杯188局补充样本",
   updated:"2026-07-18",
-  schemaVersion:4
+  schemaVersion:5
 };
 /* 数据层只保存可追溯事实。职业统计状态区分 exact、observedZero、notImported 与 unavailable，不用热度代替机制判断。 */
 const EVAL_DATA_SOURCES=[
@@ -2001,7 +2001,7 @@ const EVAL_DATA_SOURCES=[
   {id:"hero-mechanics",sourceName:"王者荣耀官方英雄资料与技能说明（经Liquipedia英雄页交叉核对）",sourceType:"official",sourceUrl:"https://liquipedia.net/honorofkings/Portal%3AHeroes",collectedAt:"2026-07-13",dataStart:"2026-01-01",dataEnd:"2026-07-13",patch:"S44",segment:"mechanics",sampleSize:null,reliability:.82,note:"详细机制只对首批条件化英雄完成逐项复核；其余英雄沿用人工战术标签并降低置信度。"}
 ];
 const PATCH_CONTEXT={patch:"S44",name:"不拘命格",effectiveAt:"2026-06-25",evaluatedAt:"2026-07-13",previousPatchWeight:.46,currentPatchWeight:1,note:"夏季赛数据跨越S43与S44；S44上线前样本自动降权。"};
-const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
+const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,dutyConcurrency:2,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
 
 function proStat(picks,wins,bans,games,extra={}){return {picks,wins,losses:picks-wins,bans,games,sourceId:"kpl-summer-2026",patch:"S43→S44",...extra};}
 const PRO_HERO_STATS={
@@ -2481,6 +2481,14 @@ function computeTeamDutyAudit(profiles){
 /* 通用威胁—应对只处理敌我之间尚未解决的关系，不重复奖励已经进入基础分的绝对职责。 */
 const INTERACTION_METRIC_KEYS=["mobility","rangePressure","zoneControl","followUp","engageDepth","controlDepth","carrySafety","carryExposure"];
 const THREAT_RESPONSE_METRIC_KEYS=[...new Set([...Object.keys(TEAM_DUTY_AUDIT.labels),...INTERACTION_METRIC_KEYS])];
+/* 职责所有者模型只处理同一时间窗内难以由同一英雄兼顾的职责，不按英雄名或职业标签特判。 */
+const DUTY_OWNERSHIP_KEYS=["frontLine","engage","counterEngage","protection","sustainedDamage","tankDamage","backlineThreat","waveClear","objectiveControl","visionPressure","sideLane","control"];
+const DUTY_CONCURRENCY_RULES=[
+  {id:"engage-protection",label:"先手与后排保护",stackGroup:"entry-defense",duties:["engage","protection"],thresholds:{engage:5.05,protection:5.1},maxPenalty:.72,evidence:{sourceIds:["hero-mechanics"],confidence:.78},explanation:"主要先手深入敌阵时，后排保护需要另一名可靠职责所有者。"},
+  {id:"backline-protection",label:"切后与后排保护",stackGroup:"entry-defense",duties:["backlineThreat","protection"],thresholds:{backlineThreat:5.35,protection:5.1},maxPenalty:.68,evidence:{sourceIds:["hero-mechanics"],confidence:.76},explanation:"主要切后点进入敌方后排时，不能同时承担本方核心保护。"},
+  {id:"vision-sustained-output",label:"视野压迫与持续输出",stackGroup:"information-output",duties:["visionPressure","sustainedDamage"],thresholds:{visionPressure:4.9,sustainedDamage:5.55},maxPenalty:.58,evidence:{sourceIds:["hero-mechanics"],confidence:.74},explanation:"持续输出核心不应同时成为阵容唯一的前探视野来源。"},
+  {id:"side-objective-presence",label:"边线处理与资源正面",stackGroup:"map-presence",duties:["sideLane","objectiveControl"],thresholds:{sideLane:5.2,objectiveControl:5.05},maxPenalty:.62,evidence:{sourceIds:["hero-mechanics"],confidence:.75},explanation:"边线牵制与资源正面发生在不同区域，需要可靠的第二职责点。"}
+];
 const THREAT_RESPONSE_RULES=[
   {id:"dive-backline",label:"多点突进与切后",group:"entry-pressure",threat:{weights:{backlineThreat:.35,engage:.2,control:.15,mobility:.2,engageDepth:.1},trigger:6},response:{weights:{protection:.25,counterEngage:.25,frontLine:.15,control:.15,carrySafety:.2},gapTolerance:.35},exposure:{weights:{carryExposure:1},floor:4},maxPenalty:1.15,evidence:{sourceIds:["hero-mechanics"],confidence:.78}},
   {id:"control-entry-chain",label:"强开控制链",group:"entry-pressure",threat:{weights:{controlDepth:.4,engage:.25,followUp:.2,burst:.15},trigger:6.2},response:{weights:{counterEngage:.3,protection:.25,carrySafety:.2,sustain:.1,frontLine:.15},gapTolerance:.3},exposure:{weights:{carryExposure:1},floor:4},maxPenalty:1.05,evidence:{sourceIds:["hero-mechanics"],confidence:.76}},
@@ -2503,6 +2511,126 @@ function profileInteractionMetric(profile,key){
   };
   return Number(direct[key]);
 }
+function auditDutyConcurrencyRules(rules=DUTY_CONCURRENCY_RULES){
+  const errors=[],ids=new Set(),pairs=new Set(),allowed=new Set(DUTY_OWNERSHIP_KEYS),sourceIds=new Set(EVAL_DATA_SOURCES.map(source=>source.id)),thresholdsByDuty={};
+  if(!Array.isArray(rules))return {passed:false,errors:["职责并发规则必须是数组"],ruleCount:0,groupCount:0};
+  for(const rule of rules){
+    const ruleId=rule?.id||"未知规则";
+    if(!rule?.id||ids.has(rule.id))errors.push(`规则 ID 缺失或重复：${ruleId}`);else ids.add(rule.id);
+    if(!rule?.label||!rule?.stackGroup||!rule?.explanation)errors.push(`${ruleId} 缺少 label、stackGroup 或 explanation`);
+    const scanHeroSelectors=(value,path=ruleId)=>{
+      if(!value||typeof value!=="object")return;
+      for(const [key,child] of Object.entries(value)){
+        if(key.toLowerCase().includes("hero"))errors.push(`${path}.${key} 不得包含英雄名条件`);
+        scanHeroSelectors(child,`${path}.${key}`);
+      }
+    };
+    scanHeroSelectors(rule);
+    const duties=Array.isArray(rule?.duties)?rule.duties:[];
+    if(duties.length!==2||new Set(duties).size!==2)errors.push(`${ruleId} 必须声明两个不同职责`);
+    for(const duty of duties)if(!allowed.has(duty))errors.push(`${ruleId} 使用未知职责 ${duty}`);
+    const pair=[...duties].sort().join("::");if(pairs.has(pair))errors.push(`${ruleId} 重复声明职责组合 ${pair}`);else if(duties.length===2)pairs.add(pair);
+    const thresholdKeys=Object.keys(rule?.thresholds||{});
+    for(const duty of duties){
+      const value=rule?.thresholds?.[duty];
+      if(!Number.isFinite(value)||value<=0||value>10)errors.push(`${ruleId}.${duty} 阈值无效`);
+      else if(thresholdsByDuty[duty]!=null&&Math.abs(thresholdsByDuty[duty]-value)>.000001)errors.push(`${ruleId}.${duty} 阈值与其他规则不一致`);
+      else thresholdsByDuty[duty]=value;
+    }
+    for(const duty of thresholdKeys)if(!duties.includes(duty))errors.push(`${ruleId}.thresholds 包含无关职责 ${duty}`);
+    if(!Number.isFinite(rule?.maxPenalty)||rule.maxPenalty<=0||rule.maxPenalty>SCORING_CAPS.dutyConcurrency)errors.push(`${ruleId} maxPenalty 无效`);
+    if(!Number.isFinite(rule?.evidence?.confidence)||rule.evidence.confidence<=0||rule.evidence.confidence>1)errors.push(`${ruleId} evidence.confidence 无效`);
+    const ruleSourceIds=rule?.evidence?.sourceIds;
+    if(!Array.isArray(ruleSourceIds)||!ruleSourceIds.length)errors.push(`${ruleId} evidence.sourceIds 无效`);
+    else for(const sourceId of ruleSourceIds)if(!sourceIds.has(sourceId))errors.push(`${ruleId} 引用未知证据源 ${sourceId}`);
+  }
+  return {passed:errors.length===0,errors,ruleCount:rules.length,groupCount:new Set(rules.map(rule=>rule?.stackGroup).filter(Boolean)).size};
+}
+const DUTY_CONCURRENCY_RULE_AUDIT=auditDutyConcurrencyRules();
+function buildDutyOwnershipMatrix(profiles){
+  const matrix=Object.create(null);
+  const sorted=[...profiles].sort((a,b)=>String(a.hero).localeCompare(String(b.hero))||String(a.lane).localeCompare(String(b.lane))),totals={};
+  for(const profile of sorted)totals[profile?.hero]=(totals[profile?.hero]||0)+1;
+  for(const [index,profile] of sorted.entries()){
+    if(!profile?.hero?.trim?.())throw new Error("职责所有者矩阵包含空英雄名称");
+    const laneLabel=LANE_MAP[profile.lane]?.short||profile.lane||`槽位${index+1}`,baseKey=totals[profile.hero]>1?`${profile.hero}·${laneLabel}`:profile.hero;
+    let ownerKey=baseKey,suffix=2;while(Object.prototype.hasOwnProperty.call(matrix,ownerKey))ownerKey=`${baseKey}#${suffix++}`;
+    matrix[ownerKey]=Object.fromEntries(DUTY_OWNERSHIP_KEYS.map(key=>{
+      const value=profileInteractionMetric(profile,key);
+      if(!Number.isFinite(value))throw new Error(`${profile.hero} 的职责 ${key} 不是有限数值`);
+      return [key,clamp(value)];
+    }));
+  }
+  return matrix;
+}
+function analyzeDutyOwnershipMatrix(matrix,rules=DUTY_CONCURRENCY_RULES,options={}){
+  const schemaAudit=rules===DUTY_CONCURRENCY_RULES?DUTY_CONCURRENCY_RULE_AUDIT:auditDutyConcurrencyRules(rules);
+  if(!schemaAudit.passed)throw new Error(`职责并发规则配置错误：${schemaAudit.errors.join("；")}`);
+  if(!matrix||typeof matrix!=="object"||Array.isArray(matrix))throw new Error("职责所有者能力矩阵必须是对象");
+  const matrixHeroes=Object.keys(matrix),compareText=(a,b)=>a<b?-1:a>b?1:0;
+  if(matrixHeroes.some(hero=>!hero.trim()))throw new Error("职责所有者能力矩阵包含空英雄名称");
+  const heroes=matrixHeroes.sort(compareText);
+  if(!heroes.length)throw new Error("职责所有者能力矩阵不能为空");
+  for(const hero of heroes){
+    if(!matrix[hero]||typeof matrix[hero]!=="object"||Array.isArray(matrix[hero]))throw new Error(`${hero} 的职责数据必须是对象`);
+    const unknown=Object.keys(matrix[hero]).filter(key=>!DUTY_OWNERSHIP_KEYS.includes(key));
+    if(unknown.length)throw new Error(`${hero} 包含未知职责 ${unknown.join("、")}`);
+  }
+  const rankings={};
+  for(const duty of DUTY_OWNERSHIP_KEYS){
+    rankings[duty]=heroes.map(hero=>{
+      const value=matrix[hero]?.[duty];
+      if(!Number.isFinite(value)||value<0||value>10)throw new Error(`${hero} 的职责 ${duty} 必须是 0–10 的有限数值`);
+      return {hero,value};
+    }).sort((a,b)=>b.value-a.value||compareText(a.hero,b.hero));
+  }
+  const thresholdsByDuty={};
+  for(const rule of rules)for(const duty of rule.duties)thresholdsByDuty[duty]=Math.min(thresholdsByDuty[duty]??Infinity,rule.thresholds[duty]);
+  const ownership=Object.fromEntries(DUTY_OWNERSHIP_KEYS.map(duty=>[duty,{
+    duty,label:TEAM_DUTY_AUDIT.labels[duty]||duty,threshold:thresholdsByDuty[duty]??null,primary:{...rankings[duty][0]},backups:rankings[duty].slice(1,3).map(item=>({...item}))
+  }]));
+  const relations=rules.map(rule=>{
+    const [firstDuty,secondDuty]=rule.duties,firstTop=rankings[firstDuty][0],secondTop=rankings[secondDuty][0];
+    const absoluteValue=duty=>{
+      if(options?.aggregateDuties==null)return rankings[duty][0].value;
+      const value=options.aggregateDuties[duty];
+      if(!Number.isFinite(value)||value<0||value>10)throw new Error(`团队聚合职责 ${duty} 必须是 0–10 的有限数值`);
+      return value;
+    };
+    const soloAssignments=[{duty:firstDuty,...firstTop,threshold:rule.thresholds[firstDuty]},{duty:secondDuty,...secondTop,threshold:rule.thresholds[secondDuty]}];
+    const aggregateValues={[firstDuty]:absoluteValue(firstDuty),[secondDuty]:absoluteValue(secondDuty)};
+    const base={id:rule.id,label:rule.label,stackGroup:rule.stackGroup,duties:[...rule.duties],soloAssignments,assignments:soloAssignments.map(item=>({...item})),aggregateValues,overloadedHero:firstTop.hero===secondTop.hero?firstTop.hero:null,rawPenalty:0,penalty:0,status:"naturally-resolved",explanation:rule.explanation,evidence:rule.evidence};
+    if(aggregateValues[firstDuty]<rule.thresholds[firstDuty]||aggregateValues[secondDuty]<rule.thresholds[secondDuty])return {...base,status:"absolute-gap"};
+    if(firstTop.hero!==secondTop.hero)return base;
+    const candidates=[];
+    for(const firstHero of heroes)for(const secondHero of heroes){
+      if(firstHero===secondHero)continue;
+      const firstValue=matrix[firstHero][firstDuty],secondValue=matrix[secondHero][secondDuty];
+      const firstDeficit=Math.max(0,(rule.thresholds[firstDuty]-firstValue)/rule.thresholds[firstDuty]),secondDeficit=Math.max(0,(rule.thresholds[secondDuty]-secondValue)/rule.thresholds[secondDuty]);
+      candidates.push({assignments:[{duty:firstDuty,hero:firstHero,value:firstValue,threshold:rule.thresholds[firstDuty]},{duty:secondDuty,hero:secondHero,value:secondValue,threshold:rule.thresholds[secondDuty]}],maxDeficit:Math.max(firstDeficit,secondDeficit),totalDeficit:firstDeficit+secondDeficit,totalValue:firstValue+secondValue});
+    }
+    candidates.sort((a,b)=>a.maxDeficit-b.maxDeficit||a.totalDeficit-b.totalDeficit||b.totalValue-a.totalValue||compareText(a.assignments[0].hero,b.assignments[0].hero)||compareText(a.assignments[1].hero,b.assignments[1].hero));
+    const best=candidates[0];
+    if(!best)return {...base,status:"unresolved",rawPenalty:-rule.maxPenalty*rule.evidence.confidence};
+    if(best.maxDeficit<=1e-9)return {...base,status:"resolved-by-backup",assignments:best.assignments};
+    return {...base,status:"unresolved",assignments:best.assignments,rawPenalty:-rule.maxPenalty*best.maxDeficit*rule.evidence.confidence};
+  });
+  /* 同一冲突组只采用最严重的一条，避免“进攻点离位”被不同表述重复扣分。 */
+  const selectedIds=new Set();
+  for(const group of [...new Set(relations.map(item=>item.stackGroup))].sort(compareText)){
+    const selected=relations.filter(item=>item.stackGroup===group&&item.status==="unresolved"&&item.rawPenalty<-.000001).sort((a,b)=>a.rawPenalty-b.rawPenalty||compareText(a.id,b.id))[0];
+    if(selected)selectedIds.add(selected.id);
+  }
+  const selected=relations.filter(item=>selectedIds.has(item.id)),rawTotal=selected.reduce((sum,item)=>sum+item.rawPenalty,0),bounded=Math.max(-SCORING_CAPS.dutyConcurrency,rawTotal),scale=rawTotal<0?clamp(bounded/rawTotal,0,1):0;
+  const diagnostics=relations.map(item=>{
+    if(item.status!=="unresolved")return item;
+    if(!selectedIds.has(item.id))return {...item,status:"overlap-suppressed",penalty:0};
+    return {...item,penalty:item.rawPenalty*scale};
+  });
+  const scoreAdjust=diagnostics.reduce((sum,item)=>sum+item.penalty,0);
+  return {scoreAdjust,rawTotal,scale,ownership,relations:diagnostics,unresolvedCount:diagnostics.filter(item=>item.status==="unresolved"&&item.penalty<-.000001).length,schemaAudit};
+}
+function analyzeDutyOwnership(profiles,audit){return analyzeDutyOwnershipMatrix(buildDutyOwnershipMatrix(profiles),DUTY_CONCURRENCY_RULES,{aggregateDuties:audit?.duties});}
 function computeInteractionMetrics(profiles){
   const metrics={},contributors={};
   const cores=[...profiles].sort((a,b)=>b.mechanics.economy.goldDemand-a.mechanics.economy.goldDemand||a.hero.localeCompare(b.hero)).slice(0,2);
@@ -2721,21 +2849,21 @@ function aggregateTeam(team,picks=currentGame()[team].picks,enemyPicks=currentGa
   const rawAlly=prepared.ally||buildTeamShell(team,picks),rawEnemy=prepared.enemy||buildTeamShell(team==="blue"?"red":"blue",enemyPicks);
   const profiles=picks.map(pick=>heroTacticalProfile(pick,{allyAudit:rawAlly.audit,enemyAudit:rawEnemy.audit}));
   const ally={team,profiles,audit:computeTeamDutyAudit(profiles),interaction:computeInteractionMetrics(profiles)},enemy={...rawEnemy};
-  const rules=applyConditionalRules(ally,enemy),threatResponse=evaluateThreatResponses(ally,enemy,rules.channels.counter),baseDims=teamDimensions(ally.audit),dims={...baseDims};
+  const rules=applyConditionalRules(ally,enemy),threatResponse=evaluateThreatResponses(ally,enemy,rules.channels.counter),dutyOwnership=analyzeDutyOwnership(profiles,ally.audit),baseDims=teamDimensions(ally.audit),dims={...baseDims};
   for(const [key,delta] of Object.entries(rules.dimensionAdjust))if(key in dims)dims[key]=clamp(dims[key]+delta,25,92);
   for(const key of Object.keys(dims))dims[key]=clamp(dims[key],25,92);
   const structural=auditStructure(ally.audit,profiles);
   const laneAdjust=clamp(profiles.reduce((sum,p)=>sum+p.fit.scoreAdjust,0),-9,SCORING_CAPS.flexBenefit),priorAdjust=clamp(profiles.reduce((sum,p)=>sum+p.meta.adj,0),-2,SCORING_CAPS.versionPrior);
   const mechanicsAdjust=clamp((Math.max(...Object.values(ally.audit.duties))-6.5)*.24,-.5,1),ladderAdjust=0;
   /* 条件规则的维度修正只解释战术方向；规则标量只在账本计一次，避免维度与 scoreAdjust 双重计分。 */
-  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
+  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,dutyConcurrency:dutyOwnership.scoreAdjust,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
   const powerAdjust=Object.entries(scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0),finalScore=scoreBreakdown.baseStructure+powerAdjust;
   const mechanicCoverage=avgValues(profiles.map(p=>p.mechanics.evidence.confidence)),proCoverage=profiles.filter(p=>p.meta.professional.status==="exact").length/5,laneCoverage=avgValues(profiles.map(p=>p.fit.evidenceScore/100)),ladderCoverage=avgValues(profiles.map(p=>p.meta.ladder.confidence||0));
   const positionConfidenceAdjust=clamp(profiles.reduce((sum,p)=>sum+Math.min(0,p.fit.confidenceAdjust),0)*.45,-8,0),confidenceCorrection=clamp(positionConfidenceAdjust+rules.confidenceAdjust,-10,4);
   scoreBreakdown.confidenceCorrection=confidenceCorrection;
   const confidence=clamp(43+mechanicCoverage*22+proCoverage*11+laneCoverage*12+ladderCoverage*4+confidenceCorrection,38,90);
   const avg={early:average(profiles,"early"),mid:average(profiles,"midgame"),late:average(profiles,"late"),engage:ally.audit.duties.engage,counter:ally.audit.duties.counterEngage,poke:ally.audit.duties.poke,reach:ally.audit.duties.backlineThreat,protect:ally.audit.duties.protection,front:ally.audit.duties.frontLine,control:ally.audit.duties.control,dps:ally.audit.duties.sustainedDamage},positionViability=summarizePositionViability(profiles);
-  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
+  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,dutyOwnership,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
 }
 function probabilityFromRawDiff(rawScoreDiff){
   const rawStructuralProbability=clamp(50+Math.tanh(rawScoreDiff/PROBABILITY_CALIBRATION.scale)*PROBABILITY_CALIBRATION.amplitude,PROBABILITY_CALIBRATION.min,PROBABILITY_CALIBRATION.max);
@@ -2750,7 +2878,7 @@ function evaluateLineups(bluePicks,redPicks){
   return {blue,red,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`${sourceById("kpl-summer-2026").sourceName}：理论覆盖 ${sourceById("kpl-summer-2026").sampleSize} 局；本地已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄`,ladder:"公开分层数据；样本量未披露，胜率按proxy处理",mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
 }
 function scoreBreakdownDiff(analysis){
-  const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","resourceConflict","structuralGaps"];
+  const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","resourceConflict","structuralGaps"];
   return Object.fromEntries(keys.map(key=>[`${key}Diff`,Number((analysis.blue.scoreBreakdown[key]-analysis.red.scoreBreakdown[key]).toFixed(4))]));
 }
 window.debugCurrentDraftEvaluation=function(){
@@ -2795,7 +2923,18 @@ function ruleLines(team){
 }
 function laneFitLines(team){return team.profiles.map(p=>{const matrixLabel=MATRIX_CATEGORY_LABELS[p.fit.matrixCategory]||p.fit.matrixCategory,dynamicLabel=p.fit.label,categoryText=matrixLabel===dynamicLabel?matrixLabel:`${matrixLabel} → ${dynamicLabel}`,gate=p.fit.hardGatePassed?"硬门槛通过":`硬门槛失败（${[...new Set(p.fit.failedHardGates||[])].join("、")}）`,risk=p.fit.hardGatePassed?(p.fit.category==="standard"||p.fit.category==="establishedFlex"?"核心职责通过":(p.fit.matrixEvidence?.note||"需要阵容补偿")):gate;return `${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}：${categoryText}；${risk}；证据 ${Math.round(p.fit.evidenceScore)} / 100，置信度修正 ${p.fit.confidenceAdjust>=0?"+":""}${p.fit.confidenceAdjust}。`;});}
 function dutyLines(team){const d=team.audit.duties,missing=new Set(team.audit.missingDuties);return Object.entries(TEAM_DUTY_AUDIT.labels).filter(([key])=>key in d&&key!=="projectilePressure").map(([key,label])=>`${missing.has(key)?"缺口":"完成"}｜${label} ${d[key].toFixed(1)}`);}
-function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正",confidenceCorrection:"置信度修正（百分点）"};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${b>=0&&key!=="baseStructure"?"+":""}${b.toFixed(1)}</td><td>${label}</td><td>${r>=0&&key!=="baseStructure"?"+":""}${r.toFixed(1)}</td></tr>`;}).join("");}
+function dutyOwnershipLines(team){
+  const model=team.dutyOwnership,relevant=[...new Set(DUTY_CONCURRENCY_RULES.flatMap(rule=>rule.duties))];
+  const owners=relevant.map(duty=>`${TEAM_DUTY_AUDIT.labels[duty]||duty} ${model.ownership[duty].primary.hero}`).join("、"),lines=[`主要所有者｜${owners}。`];
+  for(const item of model.relations){
+    const assigned=item.assignments.map(owner=>`${TEAM_DUTY_AUDIT.labels[owner.duty]||owner.duty} ${owner.hero}`).join(" / ");
+    if(item.status==="resolved-by-backup")lines.push(`替补解冲突｜${item.label}原由 ${item.overloadedHero} 同时承担，改由 ${assigned} 分工。`);
+    else if(item.status==="unresolved")lines.push(`未解决｜${item.label}主要依赖 ${item.overloadedHero}，最佳分工为 ${assigned}（${item.penalty.toFixed(2)}）。`);
+  }
+  if(lines.length===1)lines.push("关键并发职责由不同英雄承担，未发现需要额外计分的冲突。");
+  return lines;
+}
+function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",dutyConcurrency:"职责并发冲突",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正",confidenceCorrection:"置信度修正（百分点）"},format=(value,key)=>{const digits=key==="dutyConcurrency"&&Math.abs(value)>.000001&&Math.abs(value)<.05?2:1,zeroThreshold=.5*(10**-digits),rounded=Math.abs(value)<zeroThreshold?0:value;return `${rounded>0&&key!=="baseStructure"?"+":""}${rounded.toFixed(digits)}`;};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${format(b,key)}</td><td>${label}</td><td>${format(r,key)}</td></tr>`;}).join("");}
 function showDraftEvaluation(){
   const g=currentGame(),missing=[];
   for(const team of ["blue","red"]){if(!teamPicksLocked(team,g))missing.push(`${teamLabel(team)}尚未选满五人`);const assigned=new Set(g[team].picks.map(p=>p?.lane).filter(Boolean));if(assigned.size<5)missing.push(`${teamLabel(team)}尚未完成五个位置分配`);}
@@ -2804,7 +2943,7 @@ function showDraftEvaluation(){
   const winner=a.blueProb>=50?"blue":"red",verdict=verdictText(a.blueProb,winner),interrogation=crossExamination(a,winner);
   const rows=DIMENSIONS.map(([key,label])=>{const b=Math.round(blue.dims[key]),r=Math.round(red.dims[key]);return `<tr><td class="${b>r?"scoreWin":b<r?"scoreLose":""}">${b}</td><td>${label}</td><td class="${r>b?"scoreWin":r<b?"scoreLose":""}">${r}</td></tr>`;}).join("");
   const heroLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}·${LANE_MAP[p.lane].short}`).join(" / "),metaLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}：${p.meta.tier}${p.meta.adj?`（${p.meta.adj>0?"+":""}${p.meta.adj.toFixed(2)}）`:""}`).join("　");
-  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
+  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
   const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}降低置信度；${p.meta.note}`)];
   const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"结构胜算":"结构倾向";
   openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
@@ -2819,6 +2958,7 @@ function showDraftEvaluation(){
       <section class="reportCard"><h3>决定 BP 倾向的核心理由</h3><ul>${reasons.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>阵容职责审计 · ${escapeText(teamLabel("blue"))}</h3><ul>${dutyLines(blue).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>阵容职责审计 · ${escapeText(teamLabel("red"))}</h3><ul>${dutyLines(red).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
+      <section class="reportCard"><h3>职责所有者与并发冲突</h3><ul>${[...dutyOwnershipLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...dutyOwnershipLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>条件化体系与通用 Counter</h3><ul>${[...ruleLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...ruleLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>非常规分路判读</h3><ul>${[...laneFitLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...laneFitLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>绝对位置可用性</h3><ul><li>${escapeText(teamLabel("blue"))}：${escapeText(blue.positionViability.absoluteWarning)}</li><li>${escapeText(teamLabel("red"))}：${escapeText(red.positionViability.absoluteWarning)}</li>${a.absoluteWarnings.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
@@ -3388,7 +3528,9 @@ function installTestApi(){
       scoringCaps:SCORING_CAPS,
       dimensionWeights:TEAM_DIMENSION_WEIGHTS,
       threatResponseRules:typeof THREAT_RESPONSE_RULES==="undefined"?[]:THREAT_RESPONSE_RULES,
-      threatMetricKeys:typeof THREAT_RESPONSE_METRIC_KEYS==="undefined"?[]:THREAT_RESPONSE_METRIC_KEYS
+      threatMetricKeys:typeof THREAT_RESPONSE_METRIC_KEYS==="undefined"?[]:THREAT_RESPONSE_METRIC_KEYS,
+      dutyOwnershipKeys:typeof DUTY_OWNERSHIP_KEYS==="undefined"?[]:DUTY_OWNERSHIP_KEYS,
+      dutyConcurrencyRules:typeof DUTY_CONCURRENCY_RULES==="undefined"?[]:DUTY_CONCURRENCY_RULES
     }),
     evaluate:(bluePicks,redPicks)=>clone(evaluateLineups(clone(bluePicks),clone(redPicks))),
     threatResponse:(allySide,enemySide,existingCounter=0)=>{
@@ -3397,6 +3539,11 @@ function installTestApi(){
     },
     auditThreatRules:rules=>typeof auditThreatResponseRules==="function"?clone(auditThreatResponseRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["通用威胁—应对规则尚未安装"]},
     auditConditionalRules:rules=>typeof auditConditionalPickRules==="function"?clone(auditConditionalPickRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["条件化规则审计尚未安装"]},
+    auditDutyRules:rules=>typeof auditDutyConcurrencyRules==="function"?clone(auditDutyConcurrencyRules(rules===undefined?undefined:clone(rules))):{passed:false,errors:["职责并发规则审计尚未安装"]},
+    dutyOwnership:(matrix,rules,options)=>{
+      if(typeof analyzeDutyOwnershipMatrix!=="function")throw new Error("职责所有者模型尚未安装");
+      return clone(analyzeDutyOwnershipMatrix(clone(matrix),rules===undefined?undefined:clone(rules),options===undefined?undefined:clone(options)));
+    },
     uiState:()=>clone({activeFilter,query,editingBan,pendingHero,currentStep:currentStep(),imageMode}),
     status:name=>clone(heroStatus(heroByName(name))),
     errors:()=>clone(TEST_ERRORS),
