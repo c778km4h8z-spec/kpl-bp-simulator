@@ -7,6 +7,7 @@
     "test": "node --test tests/regression.test.mjs",
     "test:bp": "KPL_TEST_SUITE=bp,undo,yuanliu,modes,legacy node --test tests/regression.test.mjs",
     "test:data": "KPL_TEST_SUITE=lanes,data node --test tests/regression.test.mjs",
+    "test:coverage": "KPL_TEST_SUITE=coverage,data,lanes,legacy node --test tests/regression.test.mjs",
     "test:import": "KPL_TEST_SUITE=import node --test tests/regression.test.mjs",
     "test:bugbash": "KPL_TEST_SUITE=bugbash node --test tests/regression.test.mjs",
     "test:evaluation": "KPL_TEST_SUITE=evaluation,legacy node --test tests/regression.test.mjs",

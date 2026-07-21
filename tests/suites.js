@@ -275,6 +275,57 @@ async function dataSuite(ctx,suite){
   });
 }
 
+async function dataCoverageSuite(ctx,suite){
+  await runCase(suite,"131 名英雄均有机制记录且来源字段完整",()=>{
+    const defs=ctx.defs(),audit=defs.mechanicsCoverageAudit,records=ctx.api().coverage().mechanics;
+    assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length,"机制覆盖审计失败",JSON.stringify(audit.errors));
+    assertion(Object.keys(records).length===defs.heroes.length,"机制记录没有覆盖全部英雄");
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 机制记录字段不完整`,JSON.stringify(record));}
+  });
+
+  await runCase(suite,"未导入机制保持中性且不伪造置信度",()=>{
+    const {mechanics}=ctx.api().coverage(),neutral=Object.values(mechanics).filter(record=>record.status==="notImported");
+    assertion(neutral.length>0,"当前没有被明确标记为未导入的机制记录");
+    assertion(neutral.every(record=>record.confidence===0&&record.sampleSize===null),"未导入机制记录没有保持中性",JSON.stringify(neutral.slice(0,3)));
+  });
+
+  await runCase(suite,"职业统计记录覆盖全部英雄并区分 exact 与未导入",()=>{
+    const defs=ctx.defs(),audit=defs.professionalDataAudit,records=ctx.api().coverage().professional;
+    assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length,"职业数据覆盖审计失败",JSON.stringify(audit.errors));
+    assertion(Object.keys(records).length===defs.heroes.length&&audit.importedCount>0&&audit.neutralCount>0,"职业数据没有同时保留已导入和中性记录");
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 职业记录字段不完整`,JSON.stringify(record));if(record.status==="exact")assertion(record.sampleSize===record.picks&&record.sampleSize>0,`${hero.name} exact 样本量无效`);}
+  });
+
+  await runCase(suite,"巅峰千强统计覆盖全部英雄且保留 proxy 状态",()=>{
+    const defs=ctx.defs(),audit=defs.ladderDataAudit,records=ctx.api().coverage().ladder;
+    assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length&&audit.coveredCount===defs.heroes.length,"巅峰数据覆盖审计失败",JSON.stringify(audit.errors));
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 巅峰记录字段不完整`,JSON.stringify(record));assertion(record.status==="proxy"&&record.sampleSize===null,`${hero.name} 巅峰记录不应伪装为精确样本`,JSON.stringify(record));assertion(Number.isFinite(record.winRate)&&Number.isFinite(record.pickRate)&&Number.isFinite(record.banRate),`${hero.name} 巅峰记录包含无效数值`);}
+  });
+
+  await runCase(suite,"实际位置统计覆盖全部英雄且只使用允许分路",()=>{
+    const defs=ctx.defs(),audit=defs.ladderPositionAudit,records=ctx.api().coverage().actualPositions;
+    assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length&&audit.coveredCount===defs.heroes.length,"实际位置覆盖审计失败",JSON.stringify(audit.errors));
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 实际位置记录字段不完整`,JSON.stringify(record));assertion(Object.keys(record.positions||{}).every(lane=>ALLOWED_LANES.includes(lane)),`${hero.name} 实际位置包含未知分路`,JSON.stringify(record.positions));}
+  });
+
+  await runCase(suite,"全部 131×5 位置组合均有版本、来源、样本量和状态",()=>{
+    const defs=ctx.defs(),audit=defs.positionEvidenceAudit,records=ctx.api().coverage().positions,expected=defs.heroes.length*ALLOWED_LANES.length;
+    assertion(audit.passed&&audit.totalCombinations===expected,"位置证据覆盖审计失败",JSON.stringify(audit.errors));
+    let count=0;for(const hero of defs.heroes)for(const lane of ALLOWED_LANES){count++;const record=records[hero.name]?.[lane];assertion(DATA_RECORD_FIELDS(record),`${hero.name}·${lane} 位置记录字段不完整`,JSON.stringify(record));if(record.status==="notImported")assertion(record.confidence===0,`${hero.name}·${lane} 未导入位置没有保持中性`);}
+    assertion(count===expected,"位置组合计数异常");
+  });
+
+  await runCase(suite,"数据覆盖只影响证据层，不改写原有评分和 BP 状态",()=>{
+    const stateBefore=ctx.state(),blue=evaluationDraft("廉颇","镜","王昭君","后羿","张飞"),red=evaluationDraft("吕布","赵云","弈星","公孙离","牛魔"),before=ctx.api().evaluate(blue,red),snapshot={blue:before.blue.scoreBreakdown,red:before.red.scoreBreakdown,rawScoreDiff:before.rawScoreDiff},after=ctx.api().evaluate(blue,red);
+    assertion(equal(snapshot,{blue:after.blue.scoreBreakdown,red:after.red.scoreBreakdown,rawScoreDiff:after.rawScoreDiff}),"数据覆盖读取改变了评分结果");
+    assertion(equal(stateBefore,ctx.state()),"数据覆盖读取污染 BP 状态");
+  });
+}
+
+function DATA_RECORD_FIELDS(record){
+  return record&&typeof record.version==="string"&&record.version.length>0&&Array.isArray(record.sourceIds)&&record.sourceIds.length>0&&record.sampleSize!==undefined&&typeof record.status==="string";
+}
+
 async function modeSuite(ctx,suite){
   await runCase(suite,"连续完成三局全局 BP 且英雄池独立",()=>{
     ctx.reset();
@@ -1140,7 +1191,7 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
+const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);

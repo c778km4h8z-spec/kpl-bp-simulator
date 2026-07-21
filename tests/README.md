@@ -16,6 +16,7 @@
 npm test
 npm run test:bp
 npm run test:data
+npm run test:coverage
 npm run test:import
 npm run test:bugbash
 npm run test:evaluation
@@ -27,6 +28,7 @@ npm run test:probability
 - `npm test`：运行全部浏览器回归测试；
 - `npm run test:bp`：只运行完整 BP、撤销、元流家族和模式测试；
 - `npm run test:data`：只运行英雄数据与分路筛选测试；
+- `npm run test:coverage`：运行 131 名英雄的机制、职业统计、巅峰千强和实际位置证据覆盖审计，并串联数据、分路和旧版兼容回归；
 - `npm run test:import`：只运行导入、导出和旧数据迁移测试；
 - `npm run test:bugbash`：运行快速点击、刷新、筛选、分路和移动尺寸缺陷排查。
 - `npm run test:evaluation`：运行通用威胁—应对、评分账本、位置硬门槛及原有评审回归测试。
