@@ -23,5 +23,6 @@
 - 赛训评审：`npm run test:evaluation`
 - 职责所有者与并发冲突：`npm run test:ownership`
 - 时间窗与节奏兑现：`npm run test:phase`
+- 结构倾向与敏感区间：`npm run test:probability`
 
 测试说明见 `tests/README.md`。正式页面必须继续保持单 HTML 可运行；测试接口只能在 `?test=1` 下安装。

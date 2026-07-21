@@ -521,7 +521,7 @@ async function evaluationSuite(ctx,suite){
     const result=ctx.api().evaluate(evaluationDraft("廉颇","镜","王昭君","后羿","张飞"),evaluationDraft("关羽","澜","不知火舞","公孙离","鬼谷子")),weights=defs().dimensionWeights,cap=defs().scoringCaps.counter;
     for(const team of [result.blue,result.red]){
       const base=Object.entries(weights).reduce((sum,[key,weight])=>sum+team.baseDims[key]*weight,0);
-      const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0);
+      const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>key!=="baseStructure").reduce((sum,[,value])=>sum+value,0);
       assertion(Math.abs(team.scoreBreakdown.baseStructure-base)<1e-8,"条件维度被重复计入基础分");
       assertion(Math.abs(team.powerAdjust-adjustments)<1e-8&&Math.abs(team.finalScore-(base+adjustments))<1e-8,"评分账本无法闭合");
       assertion(team.rules.triggered.every(rule=>Number.isFinite(rule.scoreAdjust)&&Math.abs(rule.scoreAdjust)>.000001&&rule.effectScale>0&&rule.effectScale<=1),"存在零分规则或未按裁剪比例缩放的效果");
@@ -733,7 +733,7 @@ async function phaseSuite(ctx,suite){
     assertion(!team.positionViability.professionalReady,"时间窗模型恢复了非法分路的职业可用性");
     assertion(team.phaseWindows&&Number.isFinite(team.scoreBreakdown.phaseWindows)&&team.scoreBreakdown.phaseWindows<=0&&team.scoreBreakdown.phaseWindows>=-cap,"时间窗独立账本无效或越界");
     assertion(Math.abs(team.phaseWindows.scoreAdjust-team.scoreBreakdown.phaseWindows)<1e-9,"时间窗结果与独立账本不一致");
-    const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0);
+    const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>key!=="baseStructure").reduce((sum,[,value])=>sum+value,0);
     assertion(Math.abs(team.finalScore-(team.scoreBreakdown.baseStructure+adjustments))<1e-8,"接入时间窗后评分账本不闭合");
   });
 
@@ -749,6 +749,264 @@ async function phaseSuite(ctx,suite){
     }finally{ctx.win().closeModal();}
   });
 }
+
+async function probabilitySuite(ctx,suite){
+  const defs=()=>ctx.defs();
+  const width=tendency=>tendency.range.blue.upper-tendency.range.blue.lower;
+  const close=(actual,expected,tolerance=1e-8)=>Math.abs(actual-expected)<=tolerance;
+  const numericTendencySignature=tendency=>({
+    kind:tendency.kind,
+    calibrationStatus:tendency.calibrationStatus,
+    isOutcomeProbability:tendency.isOutcomeProbability,
+    point:clone(tendency.point),
+    range:clone(tendency.range),
+    uncertainty:{
+      data:{risk:tendency.uncertainty?.data?.risk,blueRisk:tendency.uncertainty?.data?.blueRisk,redRisk:tendency.uncertainty?.data?.redRisk},
+      model:{risk:tendency.uncertainty?.model?.risk,blueRisk:tendency.uncertainty?.model?.blueRisk,redRisk:tendency.uncertainty?.model?.redRisk},
+      position:{risk:tendency.uncertainty?.position?.risk,blueRisk:tendency.uncertainty?.position?.blueRisk,redRisk:tendency.uncertainty?.position?.redRisk},
+      jointRisk:tendency.uncertainty?.jointRisk,
+      evidenceCompleteness:tendency.uncertainty?.evidenceCompleteness,
+      professionalComparable:tendency.uncertainty?.professionalComparable
+    },
+    presentation:clone(tendency.presentation),
+    leader:tendency.leader,
+    directionRobust:tendency.directionRobust,
+    diagnostics:clone(tendency.diagnostics),
+    validity:clone(tendency.validity),
+    calibration:clone(tendency.calibration)
+  });
+  const assertRange=(tendency,label="结构倾向")=>{
+    assertion(tendency&&typeof tendency==="object",`${label}缺少结构化结果`);
+    assertion(typeof tendency.kind==="string"&&tendency.kind.length>0,`${label}缺少 kind`);
+    assertion(typeof tendency.calibrationStatus==="string"&&tendency.calibrationStatus.length>0,`${label}缺少 calibrationStatus`);
+    assertion(tendency.isOutcomeProbability===false,`${label}被错误标记为赛果概率`);
+    assertion(tendency.range?.isStatistical===false&&tendency.range?.confidenceLevel===null,`${label}被错误标记为统计置信区间`);
+    const {point,range}=tendency;
+    for(const [key,value] of Object.entries({bluePoint:point?.blue,redPoint:point?.red,rawBlue:point?.rawBlue,rawRed:point?.rawRed,blueLower:range?.blue?.lower,blueUpper:range?.blue?.upper,redLower:range?.red?.lower,redUpper:range?.red?.upper}))assertion(Number.isFinite(value),`${label}.${key} 不是有限数值`,String(value));
+    assertion(close(point.blue+point.red,100),`${label}蓝红点估计不互补`,JSON.stringify(point));
+    assertion(close(point.rawBlue+point.rawRed,100),`${label}蓝红原始点估计不互补`,JSON.stringify(point));
+    assertion(range.blue.lower<=point.blue&&point.blue<=range.blue.upper,`${label}蓝方点估计不在区间内`,JSON.stringify({point:point.blue,range:range.blue}));
+    assertion(range.red.lower<=point.red&&point.red<=range.red.upper,`${label}红方点估计不在区间内`,JSON.stringify({point:point.red,range:range.red}));
+    assertion(close(range.blue.lower+range.red.upper,100)&&close(range.blue.upper+range.red.lower,100),`${label}蓝红区间不镜像`,JSON.stringify(range));
+    assertion(width(tendency)>=-1e-9,`${label}区间宽度为负`,String(width(tendency)));
+    for(const [key,value] of Object.entries({dataRisk:tendency.uncertainty?.data?.risk,modelRisk:tendency.uncertainty?.model?.risk,positionRisk:tendency.uncertainty?.position?.risk,jointRisk:tendency.uncertainty?.jointRisk,evidenceCompleteness:tendency.uncertainty?.evidenceCompleteness,shrinkFactor:tendency.diagnostics?.shrinkFactor,effectiveDiff:tendency.diagnostics?.effectiveDiff,scoreRadius:tendency.diagnostics?.scoreRadius}))assertion(Number.isFinite(value),`${label}.${key} 缺失或不是有限数值`,String(value));
+    assertion(typeof tendency.directionRobust==="boolean"&&(tendency.leader===null||["blue","red"].includes(tendency.leader)),`${label}方向字段无效`,JSON.stringify({leader:tendency.leader,directionRobust:tendency.directionRobust}));
+    const shown=tendency.presentation;assertion(shown&&Number.isFinite(shown.point?.blue)&&shown.point.blue+shown.point.red===100,`${label}展示点估计无效`,JSON.stringify(shown));assertion(shown.range.blue.lower+shown.range.red.upper===100&&shown.range.blue.upper+shown.range.red.lower===100,`${label}展示区间不互补`,JSON.stringify(shown.range));
+    finiteTree(tendency,label);
+  };
+  const syntheticTeam=(coverage=.7,options={})=>{
+    const exactCount=options.exactCount??Math.round(clampForTest(coverage,0,1)*5),professionalReady=options.professionalReady??true;
+    const profiles=Array.from({length:5},(_,index)=>{
+      const exact=index<exactCount,unsupported=!professionalReady&&index===0;
+      return {
+        hero:`测试英雄${index+1}`,
+        lane:ALLOWED_LANES[index],
+        coverage,
+        mechanics:{evidence:{confidence:coverage}},
+        fit:{category:unsupported?"unsupported":"standard",matrixCategory:unsupported?"unsupported":"standard",dynamicCategory:unsupported?"unsupported":"standard",evidenceScore:coverage*100,hardGatePassed:!unsupported,confidenceAdjust:unsupported?-3:0,failedHardGates:unsupported?["测试硬门槛"]:[]},
+        meta:{professional:{status:exact?"exact":"notImported",confidence:exact?coverage:0,sampleSize:exact?40:null},ladder:{status:coverage>=.8?"proxy":"unavailable",confidence:coverage>=.8?coverage*.4:0},note:exact?"测试职业样本":"测试缺少职业样本"}
+      };
+    });
+    return {
+      profiles,
+      confidence:options.confidence??Math.round(38+coverage*52),
+      coverage,
+      audit:{executionDifficulty:options.executionDifficulty??5,duties:{}},
+      rules:{triggered:[],confidenceAdjust:0},
+      threatResponse:{entries:[],diagnostics:[],total:0},
+      dutyOwnership:{relations:[],scoreAdjust:0},
+      phaseWindows:{phases:{early:{realized:6,penalty:0},mid:{realized:6,penalty:0},late:{realized:6,penalty:0}},transitions:[],scoreAdjust:0},
+      positionViability:{professionalReady,unsupportedCount:professionalReady?0:1,experimentalCount:0,conditionalCount:0,hardGateFailureCount:professionalReady?0:1,unsupportedHeroes:professionalReady?[]:["测试英雄1·对抗路"],absoluteWarning:professionalReady?"测试阵容通过位置审查":"测试阵容存在不受支持的位置"}
+    };
+  };
+  const riskFor=(coverage=.7,options={})=>ctx.api().teamUncertainty(syntheticTeam(coverage,options));
+  const combinedRisk=(coverage=.7,options={})=>ctx.api().combineUncertainty(riskFor(coverage,options),riskFor(coverage,options));
+  const map=(diff,coverage=.7,options={})=>ctx.api().mapStructuralTendency(diff,combinedRisk(coverage,options));
+
+  await runCase(suite,"结构倾向配置与 Schema 明确标注未校准边界",()=>{
+    const calibration=defs().probabilityCalibration,config=defs().structuralTendencyConfig,tendency=ctx.api().structuralTendency(0,syntheticTeam(.8),syntheticTeam(.8)),audit=ctx.api().auditStructuralTendencyConfig(),calibrationAudit=ctx.api().auditProbabilityCalibration();
+    assertion(calibration&&Number.isFinite(calibration.min)&&Number.isFinite(calibration.max)&&calibration.min<50&&calibration.max>50,"概率映射边界无效",JSON.stringify(calibration));
+    assertion(close(calibration.min+calibration.max,100),"概率映射边界不以 50 对称",JSON.stringify(calibration));
+    assertion(config&&typeof config==="object"&&Object.keys(config).length>0,"缺少结构倾向不确定性配置");
+    assertion(audit.passed&&audit.errors.length===0,"正式结构倾向配置没有通过 Schema 审计",JSON.stringify(audit.errors));
+    assertion(calibrationAudit.passed&&calibrationAudit.errors.length===0,"正式校准元数据没有通过契约审计",JSON.stringify(calibrationAudit.errors));
+    const brokenWeights=clone(config);brokenWeights.riskWeights.data=.9;const weightAudit=ctx.api().auditStructuralTendencyConfig(brokenWeights);assertion(!weightAudit.passed&&weightAudit.errors.some(error=>error.includes("权重和")),"错误风险权重没有被配置审计拒绝",JSON.stringify(weightAudit.errors));
+    const brokenMapping=clone(config);brokenMapping.mapping.scale=0;const mappingAudit=ctx.api().auditStructuralTendencyConfig(brokenMapping);assertion(!mappingAudit.passed&&mappingAudit.errors.some(error=>error.includes("scale")),"无效映射尺度没有被配置审计拒绝",JSON.stringify(mappingAudit.errors));
+    const reversedRange=clone(config);reversedRange.range.baseScoreRadius=9;reversedRange.range.maxScoreRadius=3;const rangeAudit=ctx.api().auditStructuralTendencyConfig(reversedRange);assertion(!rangeAudit.passed&&rangeAudit.errors.some(error=>error.includes("半径")),"反转的敏感区间半径没有被拒绝",JSON.stringify(rangeAudit.errors));
+    const drifted=clone(config);drifted.mapping.amplitude-=1;const driftAudit=ctx.api().auditProbabilityCalibration(calibration,drifted);assertion(!driftAudit.passed&&driftAudit.errors.some(error=>error.includes("不一致")),"公开映射与正式配置漂移没有被拒绝",JSON.stringify(driftAudit.errors));
+    const fakeValidated=clone(calibration);fakeValidated.status="validated";const validatedAudit=ctx.api().auditProbabilityCalibration(fakeValidated,config);assertion(!validatedAudit.passed&&validatedAudit.errors.some(error=>/数据集|留出|指标|赛果概率/.test(error)),"空数据模型可被误标为 validated",JSON.stringify(validatedAudit.errors));
+    for(const key of ["scale","amplitude","min","max"])assertion(calibration[key]===config.mapping[key],`公开 ${key} 与正式映射不一致`);
+    assertRange(tendency);
+    assertion(tendency.calibrationStatus===calibration.status,"结果与校准状态不一致",`${tendency.calibrationStatus} / ${calibration.status}`);
+    assertion(calibration.status!=="validated"&&!tendency.isOutcomeProbability,"未使用独立赛果校准的数据被标记为已校准概率");
+    assertion(calibration.datasetId===null&&calibration.heldOutGames===0&&Object.values(calibration.validationMetrics||{}).every(value=>value===null),"缺少留出赛果却写入了校准指标",JSON.stringify(calibration));
+    assertion(tendency.range.kind==="deterministic-model-sensitivity","区间类型没有明确标记为确定性模型敏感区间",String(tendency.range.kind));
+    const custom=clone(config);custom.range.baseScoreRadius+=.5;const customMapped=ctx.api().mapStructuralTendency(4,combinedRisk(.8),custom);assertion(customMapped.diagnostics.scoreRadius>map(4,.8).diagnostics.scoreRadius,"合法自定义敏感区间配置没有被 mapper 采用");
+  });
+
+  await runCase(suite,"相同真实阵容的结构倾向精确为 50",()=>{
+    const draft=evaluationDraft("廉颇","赵云","王昭君","后羿","张飞"),analysis=ctx.api().evaluate(draft,draft),tendency=analysis.structuralTendency;
+    assertRange(tendency,"相同阵容");
+    assertion(close(analysis.rawScoreDiff,0),"相同阵容原始分差不为 0",String(analysis.rawScoreDiff));
+    assertion(close(tendency.point.blue,50)&&close(tendency.point.red,50),"相同阵容点估计不为 50",JSON.stringify(tendency.point));
+    assertion(close(tendency.range.blue.lower+tendency.range.blue.upper,100),"相同阵容区间没有以 50 对称",JSON.stringify(tendency.range.blue));
+    assertion(analysis.blueProb===50&&analysis.redProb===50,"旧概率字段没有保持相同阵容 50/50 兼容");
+  });
+
+  await runCase(suite,"蓝红互换后点估计、区间和不确定性完全镜像",()=>{
+    const blue=evaluationDraft("廉颇","镜","王昭君","后羿","张飞"),red=evaluationDraft("吕布","赵云","弈星","公孙离","牛魔"),ab=ctx.api().evaluate(blue,red),ba=ctx.api().evaluate(red,blue),a=ab.structuralTendency,b=ba.structuralTendency;
+    assertRange(a,"AB");assertRange(b,"BA");
+    assertion(close(a.point.blue+b.point.blue,100),"蓝红互换后点估计不对称",`${a.point.blue} / ${b.point.blue}`);
+    assertion(close(a.range.blue.lower+b.range.blue.upper,100)&&close(a.range.blue.upper+b.range.blue.lower,100),"蓝红互换后区间不镜像",JSON.stringify({ab:a.range.blue,ba:b.range.blue}));
+    assertion(close(width(a),width(b)),"蓝红互换后区间宽度变化",`${width(a)} / ${width(b)}`);
+    for(const key of ["jointRisk","evidenceCompleteness","professionalComparable"])assertion(a.uncertainty[key]===b.uncertainty[key],`蓝红互换后 ${key} 变化`,`${a.uncertainty[key]} / ${b.uncertainty[key]}`);
+    for(const key of ["data","model","position"]){
+      assertion(close(a.uncertainty[key].risk,b.uncertainty[key].risk),`蓝红互换后 ${key} 总风险变化`);
+      assertion(close(a.uncertainty[key].blueRisk,b.uncertainty[key].redRisk)&&close(a.uncertainty[key].redRisk,b.uncertainty[key].blueRisk),`蓝红互换后 ${key} 分队风险没有互换`);
+    }
+  });
+
+  await runCase(suite,"所有点估计都落在有限且互补的不确定性区间内",()=>{
+    const probes=[map(-18,.3),map(-4,.6),map(0,.5),map(7,.8),map(21,1)];
+    probes.forEach((tendency,index)=>assertRange(tendency,`区间探针${index+1}`));
+    const {min,max}=defs().probabilityCalibration;
+    for(const tendency of probes)assertion(tendency.range.blue.lower>=min-1e-9&&tendency.range.blue.upper<=max+1e-9,"不确定性区间越过模型公开边界",JSON.stringify(tendency.range.blue));
+  });
+
+  await runCase(suite,"低证据覆盖产生更宽区间且更高联合风险",()=>{
+    const lowRisk=combinedRisk(.2),highRisk=combinedRisk(.9),low=ctx.api().mapStructuralTendency(6,lowRisk),high=ctx.api().mapStructuralTendency(6,highRisk);
+    assertRange(low,"低覆盖");assertRange(high,"高覆盖");
+    assertion(lowRisk.evidenceCompleteness<highRisk.evidenceCompleteness,"低覆盖被计算为更高证据完整度",JSON.stringify({lowRisk,highRisk}));
+    assertion(lowRisk.jointRisk>highRisk.jointRisk,"低覆盖没有产生更高联合风险",JSON.stringify({lowRisk,highRisk}));
+    assertion(width(low)>width(high)+1e-9,"低覆盖区间没有严格宽于高覆盖区间",`${width(low)} / ${width(high)}`);
+    assertion(Math.abs(low.point.blue-50)<=Math.abs(high.point.blue-50)+1e-9,"低证据没有让点估计进一步向 50 收缩",`${low.point.blue} / ${high.point.blue}`);
+  });
+
+  await runCase(suite,"位置风险遵循统一分类梯度且不靠英雄名特判",()=>{
+    const categories=["standard","establishedFlex","conditionalFlex","experimental","unsupported"],results=categories.map(category=>{
+      const team=syntheticTeam(.8,{professionalReady:!["experimental","unsupported"].includes(category)}),fit=team.profiles[0].fit;fit.category=category;fit.matrixCategory=category;fit.dynamicCategory=category;fit.hardGatePassed=category!=="unsupported";fit.failedHardGates=category==="unsupported"?["测试硬门槛"]:[];
+      return {category,risk:ctx.api().teamUncertainty(team).position.risk};
+    });
+    for(let index=1;index<results.length;index++)assertion(results[index].risk>results[index-1].risk,`位置分类 ${results[index-1].category} → ${results[index].category} 没有严格增加风险`,JSON.stringify(results));
+  });
+
+  await runCase(suite,"数据、模型与位置三条风险通道保持单因素隔离",()=>{
+    const base=syntheticTeam(.8),dataWeak=clone(base);dataWeak.profiles.forEach(profile=>{profile.mechanics.evidence.confidence=.2;profile.meta.professional={status:"notImported",confidence:0,sampleSize:0};});
+    const baseRisk=ctx.api().teamUncertainty(base),dataRisk=ctx.api().teamUncertainty(dataWeak);assertion(dataRisk.data.risk>baseRisk.data.risk&&close(dataRisk.model.risk,baseRisk.model.risk)&&close(dataRisk.position.risk,baseRisk.position.risk),"只降低数据证据没有只提高 data risk",JSON.stringify({baseRisk,dataRisk}));
+    const modelHeavy=clone(base);modelHeavy.audit.executionDifficulty=9;modelHeavy.scoreBreakdown={structuralGaps:-10,resourceConflict:-4,synergy:0,counter:0,dutyConcurrency:0,phaseWindows:0};const modelRisk=ctx.api().teamUncertainty(modelHeavy);assertion(modelRisk.model.risk>baseRisk.model.risk&&close(modelRisk.data.risk,baseRisk.data.risk)&&close(modelRisk.position.risk,baseRisk.position.risk),"只提高启发式杠杆没有只提高 model risk",JSON.stringify({baseRisk,modelRisk}));
+    const combinedBase=ctx.api().combineUncertainty(baseRisk,baseRisk),combinedData=ctx.api().combineUncertainty(dataRisk,dataRisk),combinedModel=ctx.api().combineUncertainty(modelRisk,modelRisk);assertion(width(ctx.api().mapStructuralTendency(5,combinedData))>=width(ctx.api().mapStructuralTendency(5,combinedBase))&&width(ctx.api().mapStructuralTendency(5,combinedModel))>=width(ctx.api().mapStructuralTendency(5,combinedBase)),"单通道风险提高后区间反而变窄");
+  });
+
+  await runCase(suite,"规则正负号不会改变同等证据下的模型风险",()=>{
+    const make=sign=>{const team=syntheticTeam(.8);team.rules.triggered=[{id:`sign-${sign}`,scoreAdjust:sign,evidence:{confidence:.55}}];team.scoreBreakdown={synergy:sign,counter:0,dutyConcurrency:0,phaseWindows:0};return ctx.api().teamUncertainty(team).model;},positive=make(1),negative=make(-1);
+    assertion(close(positive.risk,negative.risk)&&close(positive.components.heuristicExposure,negative.components.heuristicExposure)&&close(positive.components.ruleEvidence,negative.components.ruleEvidence),"规则正负号错误改变模型可靠性",JSON.stringify({positive,negative}));
+  });
+
+  await runCase(suite,"提高证据覆盖不会扩大不确定性区间",()=>{
+    const levels=[0,.2,.4,.6,.8,1],results=levels.map(coverage=>({coverage,risk:combinedRisk(coverage),tendency:map(5,coverage)}));
+    for(let index=1;index<results.length;index++){
+      const previous=results[index-1],current=results[index];
+      assertion(current.risk.evidenceCompleteness>=previous.risk.evidenceCompleteness-1e-9,"提高原始覆盖反而降低证据完整度",JSON.stringify({previous,current}));
+      assertion(current.risk.jointRisk<=previous.risk.jointRisk+1e-9,"提高原始覆盖反而增加联合风险",JSON.stringify({previous,current}));
+      assertion(width(current.tendency)<=width(previous.tendency)+1e-9,"提高证据覆盖反而扩大区间",`${previous.coverage}:${width(previous.tendency)} -> ${current.coverage}:${width(current.tendency)}`);
+    }
+  });
+
+  await runCase(suite,"分差映射在边界内保持单调和蓝红对称",()=>{
+    const diffs=[-1e6,-100,-30,-12,-4,0,4,12,30,100,1e6],risk=combinedRisk(.8),mapped=diffs.map(diff=>ctx.api().mapStructuralTendency(diff,risk));
+    for(let index=0;index<mapped.length;index++){
+      assertRange(mapped[index],`分差 ${diffs[index]}`);
+      if(index)assertion(mapped[index].point.blue>=mapped[index-1].point.blue-1e-9,"分差增加但结构倾向下降",`${diffs[index-1]}:${mapped[index-1].point.blue} -> ${diffs[index]}:${mapped[index].point.blue}`);
+    }
+    const zero=mapped[5];assertion(close(zero.point.blue,50),"零分差没有映射为 50",String(zero.point.blue));
+    for(const diff of [-100,-12,-4,0,4,12,100]){
+      const positive=ctx.api().mapStructuralTendency(diff,risk),negative=ctx.api().mapStructuralTendency(-diff,risk);
+      assertion(close(positive.point.blue+negative.point.blue,100),`分差 ${diff} 的点估计不对称`);
+      assertion(close(positive.range.blue.lower+negative.range.blue.upper,100)&&close(positive.range.blue.upper+negative.range.blue.lower,100),`分差 ${diff} 的区间不对称`);
+    }
+  });
+
+  await runCase(suite,"非法概率与不确定性输入会快速失败",()=>{
+    /* iframe 抛出的 Error 属于另一个 JS realm，不能用当前窗口的 instanceof 判断。 */
+    const expectThrow=(label,fn)=>{let error=null;try{fn();}catch(caught){error=caught;}assertion(error instanceof ctx.win().TypeError||error instanceof ctx.win().RangeError,`${label}没有抛出真实的 TypeError/RangeError`,String(error));};
+    const validTeam=syntheticTeam(.7),validRisk=riskFor(.7),joint=combinedRisk(.7);
+    for(const value of [NaN,Infinity,-Infinity,"5",null,undefined])expectThrow(`非法分差 ${String(value)}`,()=>ctx.api().mapStructuralTendency(value,joint));
+    const badTeam=clone(validTeam);badTeam.profiles[0].mechanics.evidence.confidence=2;expectThrow("越界英雄证据",()=>ctx.api().teamUncertainty(badTeam));
+    for(const count of [0,4,6]){const wrongCount=clone(validTeam);wrongCount.profiles=wrongCount.profiles.slice(0,count);while(wrongCount.profiles.length<count)wrongCount.profiles.push(clone(validTeam.profiles[0]));expectThrow(`错误英雄人数 ${count}`,()=>ctx.api().teamUncertainty(wrongCount));}
+    const missingGate=clone(validTeam);delete missingGate.profiles[0].fit.hardGatePassed;expectThrow("缺失硬门槛状态",()=>ctx.api().teamUncertainty(missingGate));
+    const badRule=clone(validTeam);badRule.rules.triggered=[{id:"bad-rule",scoreAdjust:1,evidence:{confidence:2}}];expectThrow("越界规则证据",()=>ctx.api().teamUncertainty(badRule));
+    const badLedger=clone(validTeam);badLedger.scoreBreakdown={structuralGaps:Infinity};expectThrow("非有限评分账本",()=>ctx.api().teamUncertainty(badLedger));
+    const unknownSource=clone(validTeam);unknownSource.profiles[0].mechanics.evidence.sources=["unknown-source"];expectThrow("未知证据源",()=>ctx.api().teamUncertainty(unknownSource));
+    const badRisk=clone(validRisk);badRisk.data=NaN;expectThrow("非法队伍风险",()=>ctx.api().combineUncertainty(badRisk,validRisk));
+    const badJoint=clone(joint);badJoint.jointRisk=Infinity;expectThrow("非法联合风险",()=>ctx.api().mapStructuralTendency(0,badJoint));
+    const snapshot=clone(validTeam);ctx.api().teamUncertainty(validTeam);assertion(equal(validTeam,snapshot),"不确定性分析修改了输入团队");
+  });
+
+  await runCase(suite,"未校准报告只称结构倾向而不冒充胜率或统计区间",()=>{
+    const fixture=ctx.reset(),game=fixture.games[0];game.blue.picks=evaluationDraft("廉颇","镜","王昭君","后羿","张飞");game.red.picks=evaluationDraft("吕布","赵云","弈星","公孙离","牛魔");game.stepIndex=20;game.complete=true;
+    ctx.api().replaceState(fixture);const analysis=ctx.api().evaluate(game.blue.picks,game.red.picks);ctx.win().showDraftEvaluation();
+    try{
+      const modal=ctx.win().document.querySelector("#modal"),hero=modal.querySelector(".reportHero"),heroText=hero?.textContent||"",text=modal.textContent,intervalCards=[...modal.querySelectorAll(".reportCard")].filter(card=>card.querySelector("h3")?.textContent.trim()==="结构敏感区间"),intervalLines=intervalCards[0]?[...intervalCards[0].querySelectorAll("li")].map(li=>li.textContent.trim()):[];
+      assertion(heroText.includes("结构倾向"),"未校准报告头部没有使用“结构倾向”",heroText);
+      assertion(!/胜率|已校准|95%|置信区间/.test(heroText),"未校准报告头部冒充胜率或统计置信区间",heroText);
+      assertion(intervalCards.length===1,"结构敏感区间没有且仅展示一次",String(intervalCards.length));
+      const tendency=analysis.structuralTendency,blueToken=`${tendency.presentation.range.blue.lower}–${tendency.presentation.range.blue.upper}`,redToken=`${tendency.presentation.range.red.lower}–${tendency.presentation.range.red.upper}`,blueLine=intervalLines.find(line=>line.startsWith("蓝方："))||"",redLine=intervalLines.find(line=>line.startsWith("红方："))||"",shownPoints=[...hero.querySelectorAll(".reportSide strong")].map(node=>Number(node.textContent.trim()));
+      assertion(blueLine.includes(blueToken)&&redLine.includes(redToken),"报告没有在各自阵营行展示四个互补区间端点",`${blueToken} / ${redToken} / ${JSON.stringify(intervalLines)}`);
+      assertion(equal(shownPoints,[tendency.presentation.point.blue,tendency.presentation.point.red]),"报告头部点估计与展示 Schema 不一致",JSON.stringify({shownPoints,presentation:tendency.presentation.point}));
+      if(!tendency.directionRobust)assertion(!text.includes("弱势主要来自")&&text.includes("暂不判定稳定弱势方"),"方向不稳健时仍暗中指定弱势方");
+    }finally{ctx.win().closeModal();}
+  });
+
+  await runCase(suite,"不受支持的位置不会被结构倾向区间掩盖",()=>{
+    const blue=evaluationDraft("阿轲","赵云","王昭君","后羿","张飞"),red=evaluationDraft("吕布","镜","弈星","公孙离","牛魔"),analysis=ctx.api().evaluate(blue,red),tendency=analysis.structuralTendency;
+    assertRange(tendency,"unsupported 阵容");
+    assertion(!analysis.blue.positionViability.professionalReady,"结构倾向模型错误恢复了阿轲对抗路");
+    assertion(tendency.validity?.blueProfessionalComparable===false&&tendency.validity?.redProfessionalComparable===true&&tendency.validity?.professionalComparable===false&&tendency.validity?.relativeOnly===true,"结构倾向结果没有携带绝对可用性失败",JSON.stringify(tendency.validity));
+    assertion(analysis.absoluteWarnings.some(line=>line.includes("蓝方")),"unsupported 阵容没有绝对警告");
+    const fixture=ctx.reset(),game=fixture.games[0];game.blue.picks=blue;game.red.picks=red;game.stepIndex=20;game.complete=true;ctx.api().replaceState(fixture);ctx.win().showDraftEvaluation();
+    try{
+      const modal=ctx.win().document.querySelector("#modal"),card=[...modal.querySelectorAll(".reportCard")].find(item=>item.querySelector("h3")?.textContent.trim()==="绝对位置可用性"),lines=card?[...card.querySelectorAll("li")].map(item=>item.textContent.trim()):[],text=modal.textContent;
+      assertion(Boolean(card)&&lines.some(line=>line.includes("蓝方")&&line.includes("不等于绝对可用性")),"报告没有显式保留蓝方绝对可用性失败",JSON.stringify(lines));
+      assertion(new Set(lines).size===lines.length,"绝对可用性警告出现重复",JSON.stringify(lines));
+      assertion(text.includes("阿轲·对抗路"),"报告没有指出具体 unsupported 英雄与位置");
+      assertion(!/职业\s*BP\s*胜率/.test(modal.querySelector(".reportHero")?.textContent||""),"unsupported 阵容被包装为职业 BP 胜率");
+    }finally{ctx.win().closeModal();}
+  });
+
+  await runCase(suite,"概率与不确定性报告没有重复、NaN、undefined 或负零",()=>{
+    const fixture=ctx.reset(),game=fixture.games[0];game.blue.picks=evaluationDraft("芈月","韩信","嬴政","后羿","瑶");game.red.picks=evaluationDraft("关羽","镜","不知火舞","公孙离","鬼谷子");game.stepIndex=20;game.complete=true;ctx.api().replaceState(fixture);ctx.win().showDraftEvaluation();
+    try{
+      const modal=ctx.win().document.querySelector("#modal"),text=modal.textContent,cards=[...modal.querySelectorAll(".reportCard")].filter(card=>/不确定性|绝对位置可用性/.test(card.querySelector("h3")?.textContent||"")),negativeZero=[...modal.querySelectorAll("strong,span,li,td")].map(node=>node.textContent.trim()).filter(value=>/(^|\s)-0(?:\.0+)?%?(?:\s|$)/.test(value));
+      assertion(cards.length>=2,"报告缺少不确定性或绝对位置模块");
+      for(const card of cards){const lines=[...card.querySelectorAll("li")].map(item=>item.textContent.trim());assertion(new Set(lines).size===lines.length,`${card.querySelector("h3")?.textContent}出现重复结论`,JSON.stringify(lines));}
+      assertion(!text.includes("undefined")&&!text.includes("NaN")&&negativeZero.length===0,"概率报告出现非法数值或负零",JSON.stringify(negativeZero));
+    }finally{ctx.win().closeModal();}
+  });
+
+  await runCase(suite,"固定种子阵容保持确定、对称、有限且不改写评分层",()=>{
+    const heroes=defs().heroes,makeDraft=(seed,used)=>ALLOWED_LANES.map((lane,laneIndex)=>{
+      const pool=heroes.filter(hero=>hero.lanes.includes(lane));
+      for(let offset=0;offset<pool.length;offset++){
+        const hero=pool[(seed*19+laneIndex*29+offset*11)%pool.length];
+        if(!used.has(hero.name)){used.add(hero.name);return {hero:hero.name,lane};}
+      }
+      throw new Error(`${lane} 没有唯一英雄`);
+    });
+    for(let seed=1;seed<=32;seed++){
+      const used=new Set(),blue=makeDraft(seed,used),red=makeDraft(seed+53,used),ab=ctx.api().evaluate(blue,red),ba=ctx.api().evaluate(red,blue),again=ctx.api().evaluate(blue,red),permuted=ctx.api().evaluate([...blue].reverse(),[...red].reverse()),a=ab.structuralTendency,b=ba.structuralTendency;
+      assertRange(a,`seed-${seed}`);assertRange(b,`seed-${seed}-swap`);
+      assertion(equal(numericTendencySignature(a),numericTendencySignature(again.structuralTendency)),`种子 ${seed} 连续评审不确定性不确定`);
+      assertion(equal(numericTendencySignature(a),numericTendencySignature(permuted.structuralTendency)),`种子 ${seed} Pick 换序改变结构倾向数值`,JSON.stringify({original:numericTendencySignature(a),permuted:numericTendencySignature(permuted.structuralTendency)}));
+      assertion(close(a.point.blue+b.point.blue,100)&&close(a.range.blue.lower+b.range.blue.upper,100)&&close(a.range.blue.upper+b.range.blue.lower,100),`种子 ${seed} 蓝红互换不对称`);
+      assertion(ab.blueProb===a.presentation.point.blue&&ab.redProb===100-ab.blueProb,`种子 ${seed} 旧概率字段与结构倾向展示值不兼容`);
+      assertion(close(ab.rawScoreDiff,ab.blue.finalScore-ab.red.finalScore),`种子 ${seed} 概率层改写评分差`);
+      assertion(equal(ab.blue.scoreBreakdown,again.blue.scoreBreakdown)&&equal(ab.red.scoreBreakdown,again.red.scoreBreakdown),`种子 ${seed} 概率层污染评分账本`);
+      finiteTree(ab,`seed-${seed}-evaluation`);
+    }
+  });
+}
+
+function clampForTest(value,min,max){return Math.max(min,Math.min(max,value));}
 
 async function ownershipSuite(ctx,suite){
   const defs=()=>ctx.defs(),heroes=["A","B","C","D","E"];
@@ -849,7 +1107,7 @@ async function ownershipSuite(ctx,suite){
     assertion(team.dutyOwnership&&Array.isArray(team.dutyOwnership.relations),"真实评审没有职责所有者结果");
     assertion(Number.isFinite(team.scoreBreakdown.dutyConcurrency)&&team.scoreBreakdown.dutyConcurrency<=0&&team.scoreBreakdown.dutyConcurrency>=-cap,"职责并发账本无效或越界");
     assertion(!team.positionViability.professionalReady,"职责模型错误恢复了非法分路");
-    const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0);
+    const adjustments=Object.entries(team.scoreBreakdown).filter(([key])=>key!=="baseStructure").reduce((sum,[,value])=>sum+value,0);
     assertion(Math.abs(team.finalScore-(team.scoreBreakdown.baseStructure+adjustments))<1e-8,"接入职责并发后账本不闭合");
   });
 
@@ -872,7 +1130,7 @@ async function legacySuite(ctx,suite){
     ["原全局 BP 测试",()=>ctx.win().runGlobalBpRuleTests()],
     ["原位置矩阵测试",()=>ctx.win().runPositionMatrixTests()],
     ["原 BP 与分路测试",()=>ctx.win().runBpRuleAndLaneTests()],
-    ["原概率校准测试",()=>ctx.win().runProbabilityCalibrationTests()]
+    ["原结构倾向兼容入口",()=>ctx.win().runProbabilityCalibrationTests()]
   ];
   for(const [name,run] of checks){
     await runCase(suite,name,()=>{
@@ -882,7 +1140,7 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,legacy:legacySuite};
+const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);

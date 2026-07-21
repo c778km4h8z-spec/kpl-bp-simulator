@@ -1984,11 +1984,11 @@ function shortName(name){
 
 /* ===== 赛训评审：可解释战术模型 ===== */
 const EVAL_MODEL = {
-  name:"KPL DraftLab α0.6 · 时间窗版",
-  target:"双方选手均具备 KPL 级执行能力时的 BP 结构性胜算",
+  name:"KPL DraftLab α0.7 · 不确定性区间版",
+  target:"双方选手均具备 KPL 级执行能力时的 BP 结构倾向",
   dataWindow:"S44（2026-06-25）为版本基线；KPL夏季赛165局优先，KPL春季赛436局、KGL春季赛587局与挑战者杯188局补充样本",
   updated:"2026-07-18",
-  schemaVersion:6
+  schemaVersion:7
 };
 /* 数据层只保存可追溯事实。职业统计状态区分 exact、observedZero、notImported 与 unavailable，不用热度代替机制判断。 */
 const EVAL_DATA_SOURCES=[
@@ -2021,14 +2021,36 @@ const PRO_STATS_COVERAGE={
   unmatchedHeroes:[],
   note:"当前本地职业统计表尚未完整导入整项赛事；未录入不代表该英雄没有职业赛记录。"
 };
-const PROBABILITY_CALIBRATION={
+/*
+  这些参数是冻结的工程假设，不是从真实赛果拟合得到的统计参数。
+  风险只控制结构分差的收缩与敏感区间，不改变英雄评分、位置合法性或各项独立账本。
+*/
+const STRUCTURAL_TENDENCY_CONFIG={
   version:1,
-  scale:13,
-  amplitude:29,
-  min:20,
-  max:80,
+  riskWeights:{data:.4,model:.35,position:.25},
+  dataWeights:{mechanics:.38,professional:.44,source:.13,version:.05},
+  professionalStatusRisk:{exact:.25,observedZero:.48,notImported:.82,unavailable:.94},
+  positionCategoryRisk:{standard:.06,establishedFlex:.18,conditionalFlex:.42,experimental:.72,unsupported:.95},
+  model:{irreducibleFloor:.24,heuristicExposure:.28,ruleEvidence:.22,executionDependence:.18},
+  modelLedgerCaps:{heroMechanics:1,laneFit:9,professionalPrior:4,ladderEvidence:1,synergy:4,counter:3,dutyConcurrency:2,phaseWindows:1.6,resourceConflict:6,structuralGaps:12,finalCorrection:3},
+  shrink:{min:.3,max:.85},
+  range:{baseScoreRadius:.75,data:2.6,model:3,position:3.4,maxScoreRadius:7.5},
+  mapping:{center:50,scale:13,amplitude:29,min:20,max:80}
+};
+/* 公开的兼容字段由唯一映射配置派生，审计会阻止两处参数未来漂移。 */
+const PROBABILITY_CALIBRATION={
+  version:2,
+  kind:"structural-tendency",
+  scale:STRUCTURAL_TENDENCY_CONFIG.mapping.scale,
+  amplitude:STRUCTURAL_TENDENCY_CONFIG.mapping.amplitude,
+  min:STRUCTURAL_TENDENCY_CONFIG.mapping.min,
+  max:STRUCTURAL_TENDENCY_CONFIG.mapping.max,
   status:"uncalibrated",
-  note:"映射参数已冻结，但尚未用独立真实赛果完成校准；百分比只表示模型结构倾向。"
+  isOutcomeProbability:false,
+  datasetId:null,
+  heldOutGames:0,
+  validationMetrics:{brier:null,logLoss:null,ece:null},
+  note:"尚未使用独立逐局赛果完成留出校准；当前数值是结构倾向指数，区间是确定性模型敏感区间，不是比赛胜率或统计置信区间。"
 };
 const PRO_STATS_OBSERVED_ZERO=new Set(PRO_STATS_COVERAGE.observedZeroHeroes);
 const PRO_STATS_STATUS_ENUM=["exact","observedZero","notImported","unavailable"];
@@ -2655,7 +2677,7 @@ function analyzePhaseWindowsMatrix(matrix,rules=PHASE_WINDOW_RULES,options={}){
   /* 中期断层只读取英雄潜力曲线，不再次读取 readiness，避免与阶段兑现不足重复计分。 */
   const early=phaseDiagnostics.early.potential,mid=phaseDiagnostics.mid.potential,late=phaseDiagnostics.late.potential,midDrop=Math.min(early,late)-mid,earlyFloor=rules.find(rule=>rule.phase==="early").thresholds.potentialFloor,lateFloor=rules.find(rule=>rule.phase==="late").thresholds.potentialFloor,deadEligible=early>=earlyFloor&&late>=lateFloor&&phaseDiagnostics.early.coverage>=.4&&phaseDiagnostics.late.coverage>=.4,deadSeverity=deadEligible?clamp((midDrop-TIME_WINDOW_THRESHOLDS.deadWindow)/3,0,1):0,computedDeadPenalty=deadSeverity>0?-TIME_WINDOW_THRESHOLDS.deadWindowMaxPenalty*deadSeverity*.82:0,deadRaw=Math.abs(computedDeadPenalty)<.005?0:computedDeadPenalty;
   const bridgeOwners=owners.filter(owner=>(phaseDiagnostics.early.activeOwners.includes(owner)&&phaseDiagnostics.mid.activeOwners.includes(owner))||(phaseDiagnostics.mid.activeOwners.includes(owner)&&phaseDiagnostics.late.activeOwners.includes(owner)));
-  const transitions=[{id:"mid-window-continuity",from:"early",to:"late",status:deadRaw<-.005?"dead-window":"coherent",delta:midDrop,bridgeOwners,rawPenalty:deadRaw,penalty:0,explanation:deadRaw<-.005?"前后阶段均有能力，但中期兑现曲线形成断层。":"三个阶段之间没有形成需要额外扣分的中期断层。"}];
+  const transitions=[{id:"mid-window-continuity",from:"early",to:"late",status:deadRaw<-.005?"dead-window":"coherent",delta:midDrop,bridgeOwners,rawPenalty:deadRaw,penalty:0,evidence:{sourceIds:["hero-mechanics"],confidence:.82},explanation:deadRaw<-.005?"前后阶段均有能力，但中期兑现曲线形成断层。":"三个阶段之间没有形成需要额外扣分的中期断层。"}];
   const rawTotal=Object.values(phaseDiagnostics).reduce((sum,item)=>sum+item.rawPenalty,0)+transitions.reduce((sum,item)=>sum+item.rawPenalty,0),bounded=Math.max(-SCORING_CAPS.phaseWindows,rawTotal),scale=rawTotal<0?clamp(bounded/rawTotal,0,1):0;
   for(const item of Object.values(phaseDiagnostics))item.penalty=Math.abs(item.rawPenalty*scale)<1e-12?0:item.rawPenalty*scale;
   for(const item of transitions)item.penalty=Math.abs(item.rawPenalty*scale)<1e-12?0:item.rawPenalty*scale;
@@ -3069,7 +3091,127 @@ function summarizePositionViability(profiles){
   const unsupported=profiles.filter(p=>p.fit.category==="unsupported"),experimental=profiles.filter(p=>p.fit.category==="experimental"),conditional=profiles.filter(p=>p.fit.category==="conditionalFlex"),gateFailures=profiles.filter(p=>!p.fit.hardGatePassed);
   const failedHardGates=[...new Set(gateFailures.flatMap(p=>p.fit.failedHardGates||[]))];
   const professionalReady=unsupported.length===0&&experimental.length===0&&gateFailures.length===0;
-  return {professionalReady,unsupportedCount:unsupported.length,experimentalCount:experimental.length,conditionalCount:conditional.length,hardGateFailureCount:gateFailures.length,failedHardGates,unsupportedHeroes:unsupported.map(p=>`${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}`),experimentalHeroes:experimental.map(p=>`${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}`),conditionalHeroes:conditional.map(p=>`${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}`),absoluteWarning:professionalReady?"该阵容的五个分路均通过矩阵与硬门槛，可进入职业级闭环评估。":"这是相对胜算，不等于绝对可用性；仍有分路矩阵或硬门槛失败，不能称为职业级闭环。"};
+  return {professionalReady,unsupportedCount:unsupported.length,experimentalCount:experimental.length,conditionalCount:conditional.length,hardGateFailureCount:gateFailures.length,failedHardGates,unsupportedHeroes:unsupported.map(p=>`${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}`),experimentalHeroes:experimental.map(p=>`${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}`),conditionalHeroes:conditional.map(p=>`${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}`),absoluteWarning:professionalReady?"该阵容的五个分路均通过矩阵与硬门槛，可进入职业级闭环评估。":"这是相对结构倾向，不等于绝对可用性；仍有分路矩阵或硬门槛失败，不能称为职业级闭环。"};
+}
+function auditStructuralTendencyConfig(config=STRUCTURAL_TENDENCY_CONFIG){
+  const errors=[],finite=(value,path,min=-Infinity,max=Infinity)=>{if(!Number.isFinite(value)||value<min||value>max)errors.push(`${path} 必须是 ${min}–${max} 内的有限数值`);};
+  const weightSet=(value,path,keys)=>{if(!value||typeof value!=="object"){errors.push(`${path} 必须是对象`);return;}for(const key of keys)finite(value[key],`${path}.${key}`,0,1);const sum=keys.reduce((total,key)=>total+Number(value[key]||0),0);if(Math.abs(sum-1)>.000001)errors.push(`${path} 权重和必须为 1，当前 ${sum}`);};
+  if(!config||typeof config!=="object")return {passed:false,errors:["结构倾向配置必须是对象"]};
+  weightSet(config.riskWeights,"riskWeights",["data","model","position"]);
+  weightSet(config.dataWeights,"dataWeights",["mechanics","professional","source","version"]);
+  for(const key of PRO_STATS_STATUS_ENUM)finite(config.professionalStatusRisk?.[key],`professionalStatusRisk.${key}`,0,1);
+  for(const key of ["standard","establishedFlex","conditionalFlex","experimental","unsupported"])finite(config.positionCategoryRisk?.[key],`positionCategoryRisk.${key}`,0,1);
+  finite(config.model?.irreducibleFloor,"model.irreducibleFloor",0,1);finite(config.model?.heuristicExposure,"model.heuristicExposure",0,1);finite(config.model?.ruleEvidence,"model.ruleEvidence",0,1);finite(config.model?.executionDependence,"model.executionDependence",0,1);
+  for(const key of ["heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","phaseWindows","resourceConflict","structuralGaps","finalCorrection"])finite(config.modelLedgerCaps?.[key],`modelLedgerCaps.${key}`,.000001,20);
+  finite(config.shrink?.min,"shrink.min",0,1);finite(config.shrink?.max,"shrink.max",0,1);if(Number.isFinite(config.shrink?.min)&&Number.isFinite(config.shrink?.max)&&config.shrink.min>config.shrink.max)errors.push("shrink.min 不得大于 shrink.max");
+  for(const key of ["baseScoreRadius","data","model","position","maxScoreRadius"])finite(config.range?.[key],`range.${key}`,0,20);
+  if(Number.isFinite(config.range?.baseScoreRadius)&&Number.isFinite(config.range?.maxScoreRadius)&&config.range.baseScoreRadius>config.range.maxScoreRadius)errors.push("基础区间半径不得大于最大半径");
+  const mapping=config.mapping||{};for(const key of ["center","scale","amplitude","min","max"])finite(mapping[key],`mapping.${key}`,-1000,1000);
+  if(!(mapping.min<mapping.center&&mapping.center<mapping.max))errors.push("mapping 必须满足 min < center < max");
+  if(mapping.center!==50)errors.push("mapping.center 必须为 50，以保持蓝红互补语义");
+  if(Number.isFinite(mapping.min)&&Number.isFinite(mapping.max)&&(mapping.min<0||mapping.max>100))errors.push("mapping 边界必须位于 0–100");
+  if(Number.isFinite(mapping.scale)&&mapping.scale<=0)errors.push("mapping.scale 必须大于 0");
+  if(Number.isFinite(mapping.amplitude)&&mapping.amplitude<=0)errors.push("mapping.amplitude 必须大于 0");
+  if(Number.isFinite(mapping.min)&&Number.isFinite(mapping.max)&&Number.isFinite(mapping.center)&&Math.abs(mapping.min+mapping.max-mapping.center*2)>.000001)errors.push("mapping 边界必须围绕中心对称");
+  if(Number.isFinite(mapping.amplitude)&&Number.isFinite(mapping.max)&&Number.isFinite(mapping.center)&&mapping.amplitude>mapping.max-mapping.center+.000001)errors.push("mapping.amplitude 不得越过配置边界");
+  return {passed:errors.length===0,errors};
+}
+const STRUCTURAL_TENDENCY_CONFIG_AUDIT=auditStructuralTendencyConfig();
+function requireStructuralTendencyConfig(config){const audit=auditStructuralTendencyConfig(config);if(!audit.passed)throw new TypeError(`结构倾向配置错误：${audit.errors.join("；")}`);return config;}
+function auditProbabilityCalibration(calibration=PROBABILITY_CALIBRATION,config=STRUCTURAL_TENDENCY_CONFIG){
+  const errors=[],finite=(value,label,min=-Infinity,max=Infinity)=>{if(typeof value!=="number"||!Number.isFinite(value)||value<min||value>max)errors.push(`${label} 必须是 ${min}–${max} 内的有限数值`);};
+  if(!calibration||typeof calibration!=="object")return {passed:false,errors:["校准元数据必须是对象"]};
+  if(calibration.kind!=="structural-tendency")errors.push("校准 kind 必须为 structural-tendency");
+  if(!["uncalibrated","validated"].includes(calibration.status))errors.push(`未知校准状态 ${calibration.status}`);
+  const mapping=config?.mapping||{};for(const key of ["scale","amplitude","min","max"]){finite(calibration[key],`calibration.${key}`);if(Number.isFinite(calibration[key])&&Number.isFinite(mapping[key])&&Math.abs(calibration[key]-mapping[key])>.000001)errors.push(`calibration.${key} 与正式 mapping.${key} 不一致`);}
+  const metrics=calibration.validationMetrics||{};
+  if(calibration.status==="uncalibrated"){
+    if(calibration.isOutcomeProbability!==false)errors.push("未校准模型不得标记为赛果概率");
+    if(calibration.datasetId!==null||calibration.heldOutGames!==0)errors.push("未校准模型不得声明已完成留出数据集");
+    if(!["brier","logLoss","ece"].every(key=>metrics[key]===null))errors.push("未校准模型的验证指标必须为空");
+  }else if(calibration.status==="validated"){
+    if(calibration.isOutcomeProbability!==true)errors.push("已校准模型必须明确标记赛果概率语义");
+    if(typeof calibration.datasetId!=="string"||!calibration.datasetId.trim())errors.push("已校准模型必须声明独立数据集 ID");
+    if(!Number.isInteger(calibration.heldOutGames)||calibration.heldOutGames<=0)errors.push("已校准模型必须有正整数留出局数");
+    finite(metrics.brier,"validationMetrics.brier",0,1);finite(metrics.logLoss,"validationMetrics.logLoss",0,Infinity);finite(metrics.ece,"validationMetrics.ece",0,1);
+  }
+  return {passed:errors.length===0,errors,status:calibration.status};
+}
+const PROBABILITY_CALIBRATION_AUDIT=auditProbabilityCalibration();
+function requireProbabilityCalibration(config=STRUCTURAL_TENDENCY_CONFIG){const audit=auditProbabilityCalibration(PROBABILITY_CALIBRATION,config);if(!audit.passed)throw new TypeError(`结构倾向校准元数据错误：${audit.errors.join("；")}`);return PROBABILITY_CALIBRATION;}
+function requireRisk(value,label){if(typeof value!=="number"||!Number.isFinite(value))throw new TypeError(`${label} 必须是有限数值`);if(value<0||value>1)throw new RangeError(`${label} 必须位于 0–1`);return value;}
+function stableNumber(value,digits=12){if(!Number.isFinite(value))throw new TypeError("结构倾向计算产生非有限数值");return Number(value.toFixed(digits));}
+function averageRisk(values,label){if(!Array.isArray(values)||!values.length)throw new TypeError(`${label} 缺少可用样本`);values.forEach((value,index)=>requireRisk(value,`${label}[${index}]`));return values.reduce((sum,value)=>sum+value,0)/values.length;}
+function teamUncertaintyProfile(team,config=STRUCTURAL_TENDENCY_CONFIG){
+  requireStructuralTendencyConfig(config);
+  if(!team||typeof team!=="object"||!Array.isArray(team.profiles))throw new TypeError("团队不确定性输入必须包含 profiles");
+  if(team.profiles.length!==5)throw new RangeError(`团队不确定性输入必须恰好包含 5 名英雄，当前 ${team.profiles.length}`);
+  /* 统一排序避免浮点求和因 Pick 数组排列产生尾差；不修改调用方输入。 */
+  const profiles=[...team.profiles].sort((a,b)=>String(a?.hero||"").localeCompare(String(b?.hero||""))||String(a?.lane||"").localeCompare(String(b?.lane||"")));
+  const mechanicRisks=profiles.map((profile,index)=>1-requireRisk(profile?.mechanics?.evidence?.confidence,`profiles[${index}].mechanics.evidence.confidence`));
+  const professionalRisks=profiles.map((profile,index)=>{
+    const professional=profile?.meta?.professional||{},status=professional.status;
+    if(!Object.prototype.hasOwnProperty.call(config.professionalStatusRisk,status))throw new TypeError(`profiles[${index}] 使用未知职业统计状态 ${status}`);
+    const base=config.professionalStatusRisk[status];
+    if(status!=="exact")return base;
+    const sampleSize=professional.sampleSize;if(!Number.isFinite(sampleSize)||sampleSize<0)throw new RangeError(`profiles[${index}].meta.professional.sampleSize 必须是非负有限数值`);
+    /* 样本覆盖只在此处计算；来源可靠性和时效分别进入 source/version，避免重复计入。 */
+    return clamp(Math.max(base,1-sampleConfidence(sampleSize)),0,1);
+  });
+  const sourceIds=[...new Set(profiles.flatMap(profile=>profile?.mechanics?.evidence?.sources||profile?.mechanics?.evidence?.sourceIds||[]).concat(profiles.map(profile=>profile?.meta?.professional?.sourceId).filter(Boolean)))];
+  const sources=sourceIds.map(id=>{const source=sourceById(id);if(!source)throw new TypeError(`引用未知证据源 ${id}`);return source;}),sourceRisks=sources.map(source=>1-requireRisk(source.reliability,`证据源 ${source.id}.reliability`));
+  const mechanicRisk=averageRisk(mechanicRisks,"机制证据风险"),professionalRisk=averageRisk(professionalRisks,"职业数据风险"),sourceRisk=sourceRisks.length?averageRisk(sourceRisks,"来源可靠性风险"):.75;
+  const dateRisk=date=>{const time=new Date(date).getTime(),evaluated=new Date(PATCH_CONTEXT.evaluatedAt).getTime();if(!Number.isFinite(time)||!Number.isFinite(evaluated))throw new TypeError(`证据日期无效：${date}`);return clamp((evaluated-time)/864e5/180,0,.8);},patchAgeRisk=dateRisk(PATCH_CONTEXT.effectiveAt),sourceVersionRisks=sources.map(source=>dateRisk(source.dataEnd||source.collectedAt||PATCH_CONTEXT.evaluatedAt)),versionRisk=stableNumber(Math.max(.02,sourceVersionRisks.length?avgValues([...sourceVersionRisks,patchAgeRisk]):patchAgeRisk)),dw=config.dataWeights;
+  const dataRisk=stableNumber(clamp(mechanicRisk*dw.mechanics+professionalRisk*dw.professional+sourceRisk*dw.source+versionRisk*dw.version,0,1));
+  const data={risk:dataRisk,components:{mechanics:mechanicRisk,professional:professionalRisk,source:sourceRisk,version:versionRisk},reasons:[`机制画像风险 ${Math.round(mechanicRisk*100)} / 100`,`职业数据风险 ${Math.round(professionalRisk*100)} / 100`,`来源与版本风险 ${Math.round((sourceRisk*.72+versionRisk*.28)*100)} / 100`]};
+
+  const evidenceEntries=[],pushEvidence=(evidence,effect,label)=>{if(typeof effect!=="number"||!Number.isFinite(effect))throw new TypeError(`${label} 的账本效果必须是有限数值`);const magnitude=Math.abs(effect);if(magnitude<.000001)return;const confidence=requireRisk(evidence?.confidence,`${label}.evidence.confidence`);evidenceEntries.push({confidence,weight:clamp(magnitude/Math.max(.01,SCORING_CAPS.singleRule),.05,1)});};
+  for(const rule of team.rules?.triggered||[])pushEvidence(rule.evidence,rule.scoreAdjust,`条件规则 ${rule.id||"unknown"}`);
+  for(const item of team.threatResponse?.entries||[])pushEvidence(item.evidence,item.penalty,`威胁规则 ${item.id||"unknown"}`);
+  for(const item of team.dutyOwnership?.relations||[])pushEvidence(item.evidence,item.penalty,`职责规则 ${item.id||"unknown"}`);
+  for(const [phase,item] of Object.entries(team.phaseWindows?.phases||{}))pushEvidence(item.evidence,item.penalty,`时间窗 ${phase}`);
+  for(const item of team.phaseWindows?.transitions||[])pushEvidence(item.evidence,item.penalty,`时间窗转换 ${item.id||"unknown"}`);
+  evidenceEntries.sort((a,b)=>a.confidence-b.confidence||a.weight-b.weight);
+  const ruleWeight=evidenceEntries.reduce((sum,item)=>sum+item.weight,0),ruleEvidenceRisk=ruleWeight?evidenceEntries.reduce((sum,item)=>sum+(1-item.confidence)*item.weight,0)/ruleWeight:.25;
+  const ledgerRatios=Object.entries(config.modelLedgerCaps).map(([key,cap])=>{const value=team.scoreBreakdown?.[key];if(value==null)return 0;if(typeof value!=="number"||!Number.isFinite(value))throw new TypeError(`scoreBreakdown.${key} 必须是有限数值`);return clamp(Math.abs(value)/cap,0,1);}),heuristicExposure=stableNumber(Math.max(...ledgerRatios)*.55+avgValues(ledgerRatios)*.45);
+  const executionDifficulty=team.audit?.executionDifficulty;if(typeof executionDifficulty!=="number"||!Number.isFinite(executionDifficulty))throw new TypeError("audit.executionDifficulty 必须是有限数值");if(executionDifficulty<0||executionDifficulty>10)throw new RangeError("audit.executionDifficulty 必须位于 0–10");const executionDependence=stableNumber(executionDifficulty/10),mc=config.model;
+  const modelRisk=stableNumber(clamp(mc.irreducibleFloor+heuristicExposure*mc.heuristicExposure+ruleEvidenceRisk*mc.ruleEvidence+executionDependence*mc.executionDependence,mc.irreducibleFloor,1));
+  const model={risk:modelRisk,components:{irreducibleFloor:mc.irreducibleFloor,heuristicExposure,ruleEvidence:ruleEvidenceRisk,executionDependence},reasons:["尚无独立真实赛果留出校准",`启发式账本暴露 ${Math.round(heuristicExposure*100)} / 100`,`规则证据与执行依赖 ${Math.round((ruleEvidenceRisk*.55+executionDependence*.45)*100)} / 100`]};
+
+  const positionItems=profiles.map((profile,index)=>{
+    const fit=profile?.fit||{},category=fit.category||fit.dynamicCategory;
+    if(!Object.prototype.hasOwnProperty.call(config.positionCategoryRisk,category))throw new TypeError(`profiles[${index}] 使用未知位置分类 ${category}`);
+    const categoryRisk=config.positionCategoryRisk[category],evidenceScore=fit.evidenceScore;
+    if(typeof evidenceScore!=="number"||!Number.isFinite(evidenceScore)||evidenceScore<0||evidenceScore>100)throw new RangeError(`profiles[${index}].fit.evidenceScore 必须位于 0–100`);
+    if(typeof fit.hardGatePassed!=="boolean")throw new TypeError(`profiles[${index}].fit.hardGatePassed 必须是布尔值`);
+    const evidenceRisk=1-evidenceScore/100,hardGateRisk=fit.hardGatePassed?0:1;
+    let risk=clamp(categoryRisk*.58+evidenceRisk*.27+hardGateRisk*.15,0,1);
+    if(category==="unsupported")risk=Math.max(risk,.9);else if(category==="experimental")risk=Math.max(risk,.68);
+    return {hero:String(profile.hero||`槽位${index+1}`),lane:String(profile.lane||"unknown"),category,evidenceRisk,hardGateRisk,risk};
+  }).sort((a,b)=>b.risk-a.risk||a.hero.localeCompare(b.hero));
+  const positionRisk=stableNumber(clamp(Math.max(...positionItems.map(item=>item.risk))*.65+averageRisk(positionItems.map(item=>item.risk),"位置风险")*.35,0,1)),professionalComparable=team.positionViability?.professionalReady!==false&&!positionItems.some(item=>["experimental","unsupported"].includes(item.category)||item.hardGateRisk>0);
+  const position={risk:positionRisk,components:{maximum:positionItems[0].risk,mean:averageRisk(positionItems.map(item=>item.risk),"位置风险均值")},items:positionItems,reasons:positionItems.slice(0,2).map(item=>`${item.hero}·${LANE_MAP[item.lane]?.name||item.lane}：${MATRIX_CATEGORY_LABELS[item.category]||item.category}，位置风险 ${Math.round(item.risk*100)} / 100`)};
+  return {data,model,position,professionalComparable};
+}
+function combineMatchupUncertainty(blueRisk,redRisk,config=STRUCTURAL_TENDENCY_CONFIG){
+  requireStructuralTendencyConfig(config);
+  if(!blueRisk||!redRisk)throw new TypeError("双方团队风险不能为空");
+  const combine=key=>stableNumber(Math.sqrt((requireRisk(blueRisk[key]?.risk,`blue.${key}.risk`)**2+requireRisk(redRisk[key]?.risk,`red.${key}.risk`)**2)/2)),dataRisk=combine("data"),modelRisk=combine("model"),positionRisk=combine("position"),weights=config.riskWeights,jointRisk=stableNumber(clamp(dataRisk*weights.data+modelRisk*weights.model+positionRisk*weights.position,0,1));
+  const component=(key,risk)=>({risk,blueRisk:blueRisk[key].risk,redRisk:redRisk[key].risk,blueReasons:[...(blueRisk[key].reasons||[])],redReasons:[...(redRisk[key].reasons||[])]});
+  return {data:component("data",dataRisk),model:component("model",modelRisk),position:component("position",positionRisk),jointRisk,evidenceCompleteness:Math.round((1-jointRisk)*100),professionalComparable:Boolean(blueRisk.professionalComparable&&redRisk.professionalComparable),teams:{blue:blueRisk,red:redRisk}};
+}
+function structuralMap(rawScoreDiff,mapping){if(!Number.isFinite(rawScoreDiff))throw new TypeError("结构分差必须是有限数值");return clamp(mapping.center+Math.tanh(rawScoreDiff/mapping.scale)*mapping.amplitude,mapping.min,mapping.max);}
+function symmetricRound(value,digits=0,center=50){if(typeof value!=="number"||!Number.isFinite(value))throw new TypeError("待展示结构倾向必须是有限数值");const scale=10**digits,delta=value-center;return stableNumber(center+Math.sign(delta)*Math.round(Math.abs(delta)*scale)/scale,digits);}
+function mapStructuralTendency(rawScoreDiff,uncertainty,config=STRUCTURAL_TENDENCY_CONFIG){
+  requireStructuralTendencyConfig(config);requireProbabilityCalibration(config);if(!Number.isFinite(rawScoreDiff))throw new TypeError("结构分差必须是有限数值");
+  const normalizedDiff=stableNumber(rawScoreDiff,10),dataRisk=requireRisk(uncertainty?.data?.risk,"uncertainty.data.risk"),modelRisk=requireRisk(uncertainty?.model?.risk,"uncertainty.model.risk"),positionRisk=requireRisk(uncertainty?.position?.risk,"uncertainty.position.risk"),jointRisk=requireRisk(uncertainty?.jointRisk,"uncertainty.jointRisk"),quality=1-jointRisk;
+  const shrinkFactor=stableNumber(config.shrink.min+(config.shrink.max-config.shrink.min)*quality),effectiveDiff=stableNumber(normalizedDiff*shrinkFactor),rawBlue=stableNumber(structuralMap(normalizedDiff,config.mapping)),blue=stableNumber(structuralMap(effectiveDiff,config.mapping)),red=stableNumber(100-blue),rawRed=stableNumber(100-rawBlue);
+  const scoreRadius=stableNumber(clamp(config.range.baseScoreRadius+dataRisk*config.range.data+modelRisk*config.range.model+positionRisk*config.range.position,0,config.range.maxScoreRadius)),lower=stableNumber(structuralMap(effectiveDiff-scoreRadius,config.mapping)),upper=stableNumber(structuralMap(effectiveDiff+scoreRadius,config.mapping)),redLower=stableNumber(100-upper),redUpper=stableNumber(100-lower),displayBlue=symmetricRound(blue),displayLower=symmetricRound(lower),displayUpper=symmetricRound(upper),displayRed=100-displayBlue,displayRedLower=100-displayUpper,displayRedUpper=100-displayLower,leader=displayLower>50?"blue":displayUpper<50?"red":null;
+  return {kind:"structural-tendency",calibrationStatus:PROBABILITY_CALIBRATION.status,isOutcomeProbability:PROBABILITY_CALIBRATION.isOutcomeProbability,point:{blue,red,rawBlue,rawRed},range:{kind:"deterministic-model-sensitivity",blue:{lower,upper},red:{lower:redLower,upper:redUpper},isStatistical:false,confidenceLevel:null},presentation:{point:{blue:displayBlue,red:displayRed},range:{blue:{lower:displayLower,upper:displayUpper},red:{lower:displayRedLower,upper:displayRedUpper}},resolution:1},uncertainty,calibration:{datasetId:PROBABILITY_CALIBRATION.datasetId,heldOutGames:PROBABILITY_CALIBRATION.heldOutGames,brier:PROBABILITY_CALIBRATION.validationMetrics.brier,logLoss:PROBABILITY_CALIBRATION.validationMetrics.logLoss,ece:PROBABILITY_CALIBRATION.validationMetrics.ece},leader,directionRobust:leader!==null,diagnostics:{shrinkFactor,effectiveDiff,scoreRadius,presentationMargin:.5}};
+}
+function evaluateStructuralTendency(rawScoreDiff,blueTeam,redTeam,config=STRUCTURAL_TENDENCY_CONFIG){
+  const blueRisk=teamUncertaintyProfile(blueTeam,config),redRisk=teamUncertaintyProfile(redTeam,config),uncertainty=combineMatchupUncertainty(blueRisk,redRisk,config),mapped=mapStructuralTendency(rawScoreDiff,uncertainty,config),blueProfessionalComparable=blueRisk.professionalComparable,redProfessionalComparable=redRisk.professionalComparable;
+  return {...mapped,uncertainty,validity:{professionalComparable:blueProfessionalComparable&&redProfessionalComparable,blueProfessionalComparable,redProfessionalComparable,relativeOnly:!(blueProfessionalComparable&&redProfessionalComparable)}};
 }
 function aggregateTeam(team,picks=currentGame()[team].picks,enemyPicks=currentGame()[team==="blue"?"red":"blue"].picks,prepared={}){
   const rawAlly=prepared.ally||buildTeamShell(team,picks),rawEnemy=prepared.enemy||buildTeamShell(team==="blue"?"red":"blue",enemyPicks);
@@ -3081,33 +3223,30 @@ function aggregateTeam(team,picks=currentGame()[team].picks,enemyPicks=currentGa
   const laneAdjust=clamp(profiles.reduce((sum,p)=>sum+p.fit.scoreAdjust,0),-9,SCORING_CAPS.flexBenefit),priorAdjust=clamp(profiles.reduce((sum,p)=>sum+p.meta.adj,0),-2,SCORING_CAPS.versionPrior);
   const mechanicsAdjust=clamp((Math.max(...Object.values(ally.audit.duties))-6.5)*.24,-.5,1),ladderAdjust=0;
   /* 条件规则的维度修正只解释战术方向；规则标量只在账本计一次，避免维度与 scoreAdjust 双重计分。 */
-  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,dutyConcurrency:dutyOwnership.scoreAdjust,phaseWindows:phaseWindows.scoreAdjust,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0,confidenceCorrection:0};
-  const powerAdjust=Object.entries(scoreBreakdown).filter(([key])=>!["baseStructure","confidenceCorrection"].includes(key)).reduce((sum,[,value])=>sum+value,0),finalScore=scoreBreakdown.baseStructure+powerAdjust;
-  const mechanicCoverage=avgValues(profiles.map(p=>p.mechanics.evidence.confidence)),proCoverage=profiles.filter(p=>p.meta.professional.status==="exact").length/5,laneCoverage=avgValues(profiles.map(p=>p.fit.evidenceScore/100)),ladderCoverage=avgValues(profiles.map(p=>p.meta.ladder.confidence||0));
-  const positionConfidenceAdjust=clamp(profiles.reduce((sum,p)=>sum+Math.min(0,p.fit.confidenceAdjust),0)*.45,-8,0),confidenceCorrection=clamp(positionConfidenceAdjust+rules.confidenceAdjust,-10,4);
-  scoreBreakdown.confidenceCorrection=confidenceCorrection;
-  const confidence=clamp(43+mechanicCoverage*22+proCoverage*11+laneCoverage*12+ladderCoverage*4+confidenceCorrection,38,90);
+  const scoreBreakdown={baseStructure:weightedPower({dims:baseDims}),heroMechanics:mechanicsAdjust,laneFit:laneAdjust,professionalPrior:priorAdjust,ladderEvidence:ladderAdjust,synergy:rules.channels.synergy,counter:rules.channels.counter+threatResponse.total,dutyConcurrency:dutyOwnership.scoreAdjust,phaseWindows:phaseWindows.scoreAdjust,resourceConflict:structural.resourceAdjust,structuralGaps:structural.structureAdjust,finalCorrection:0};
+  const powerAdjust=Object.entries(scoreBreakdown).filter(([key])=>key!=="baseStructure").reduce((sum,[,value])=>sum+value,0),finalScore=scoreBreakdown.baseStructure+powerAdjust;
+  const mechanicCoverage=avgValues(profiles.map(p=>p.mechanics.evidence.confidence));
   const avg={early:phaseWindows.phases.early.realized,mid:phaseWindows.phases.mid.realized,late:phaseWindows.phases.late.realized,engage:ally.audit.duties.engage,counter:ally.audit.duties.counterEngage,poke:ally.audit.duties.poke,reach:ally.audit.duties.backlineThreat,protect:ally.audit.duties.protection,front:ally.audit.duties.frontLine,control:ally.audit.duties.control,dps:ally.audit.duties.sustainedDamage},positionViability=summarizePositionViability(profiles);
-  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,dutyOwnership,phaseWindows,scoreBreakdown,powerAdjust,finalScore,confidence,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
+  return {team,profiles,audit:ally.audit,interaction:ally.interaction,baseDims,dims,notes:structural.notes,critical:structural.critical,rules,threatResponse,dutyOwnership,phaseWindows,scoreBreakdown,powerAdjust,finalScore,coverage:mechanicCoverage,avg,metaAdjust:priorAdjust,structureAdjust:structural.structureAdjust+structural.resourceAdjust,positionViability};
 }
 function probabilityFromRawDiff(rawScoreDiff){
-  const rawStructuralProbability=clamp(50+Math.tanh(rawScoreDiff/PROBABILITY_CALIBRATION.scale)*PROBABILITY_CALIBRATION.amplitude,PROBABILITY_CALIBRATION.min,PROBABILITY_CALIBRATION.max);
+  const rawStructuralProbability=structuralMap(rawScoreDiff,STRUCTURAL_TENDENCY_CONFIG.mapping);
   return {rawStructuralProbability,rawProbability:rawStructuralProbability};
 }
 function evaluateLineups(bluePicks,redPicks){
   const rawBlue=buildTeamShell("blue",bluePicks),rawRed=buildTeamShell("red",redPicks);
   const blue=aggregateTeam("blue",bluePicks,redPicks,{ally:rawBlue,enemy:rawRed}),red=aggregateTeam("red",redPicks,bluePicks,{ally:rawRed,enemy:rawBlue});
-  const rawScoreDiff=blue.finalScore-red.finalScore,{rawStructuralProbability,rawProbability}=probabilityFromRawDiff(rawScoreDiff),confidence=Math.round(clamp((blue.confidence+red.confidence)/2-Math.abs(blue.confidence-red.confidence)*.08,38,90)),confidenceFactor=clamp((confidence-35)/55,.25,1),confidenceAdjustedProbability=clamp(50+(rawStructuralProbability-50)*confidenceFactor,PROBABILITY_CALIBRATION.min,PROBABILITY_CALIBRATION.max),displayedProbability=Math.round(confidenceAdjustedProbability),blueProb=displayedProbability;
+  const rawScoreDiff=blue.finalScore-red.finalScore,structuralTendency=evaluateStructuralTendency(rawScoreDiff,blue,red),rawStructuralProbability=structuralTendency.point.rawBlue,rawProbability=rawStructuralProbability,confidence=structuralTendency.uncertainty.evidenceCompleteness,confidenceFactor=structuralTendency.diagnostics.shrinkFactor,confidenceAdjustedProbability=structuralTendency.point.blue,displayedProbability=structuralTendency.presentation.point.blue,blueProb=displayedProbability;
   const absoluteWarnings=[];
   for(const team of [blue,red])if(!team.positionViability.professionalReady)absoluteWarnings.push(`${teamLabel(team.team)}：${team.positionViability.absoluteWarning}`);
-  return {blue,red,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`${sourceById("kpl-summer-2026").sourceName}：理论覆盖 ${sourceById("kpl-summer-2026").sampleSize} 局；本地已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄`,ladder:"公开分层数据；样本量未披露，胜率按proxy处理",mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
+  return {blue,red,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`${sourceById("kpl-summer-2026").sourceName}：理论覆盖 ${sourceById("kpl-summer-2026").sampleSize} 局；本地已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄`,ladder:"公开分层数据；样本量未披露，胜率按proxy处理",mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
 }
 function scoreBreakdownDiff(analysis){
   const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","phaseWindows","resourceConflict","structuralGaps"];
   return Object.fromEntries(keys.map(key=>[`${key}Diff`,Number((analysis.blue.scoreBreakdown[key]-analysis.red.scoreBreakdown[key]).toFixed(4))]));
 }
 window.debugCurrentDraftEvaluation=function(){
-  const analysis=analyzeDraft(),row={...scoreBreakdownDiff(analysis),rawScoreDiff:Number(analysis.rawScoreDiff.toFixed(4)),rawProbability:Number(analysis.rawProbability.toFixed(2)),confidence:analysis.confidence,displayedProbability:analysis.displayedProbability};
+  const analysis=analyzeDraft(),row={...scoreBreakdownDiff(analysis),rawScoreDiff:Number(analysis.rawScoreDiff.toFixed(4)),rawStructuralTendency:Number(analysis.rawProbability.toFixed(2)),evidenceCompleteness:analysis.evidenceCompleteness,displayedTendency:analysis.displayedProbability};
   console.table([row]);return {analysis,row};
 };
 function analyzeDraft(){const g=currentGame();return evaluateLineups(g.blue.picks,g.red.picks);}
@@ -3127,16 +3266,22 @@ function phaseBox(label,key,blue,red){
   const b=phaseScore(blue,key),r=phaseScore(red,key),delta=b-r,gap=Math.abs(delta),side=escapeText(teamLabel(delta>0?"blue":"red")),verdict=gap<.25?"接近均势":gap<.65?`${side}占主动`:gap<1.2?`${side}明显占优`:`${side}拥有强窗口`,detail=key==="early"?"首轮线权、河道站位与第一片野区":key==="mid"?"转线速度、掉点惩罚与关键资源逼团":"正面容错、兵线处理与核心输出环境";
   return `<div class="timeBox"><strong>${label}：${verdict}</strong><span>${escapeText(teamLabel("blue"))} ${b.toFixed(1)} / ${escapeText(teamLabel("red"))} ${r.toFixed(1)}；关注${detail}。阶段差值 ${gap.toFixed(1)}。</span></div>`;
 }
-function verdictText(prob,winner){const edge=Math.abs(prob-50),side=teamLabel(winner),label=PROBABILITY_CALIBRATION.status==="validated"?"BP":"结构倾向";if(edge<=3)return `${label}接近均势`;if(edge<=8)return `${side} ${label}小优`;if(edge<=15)return `${side} ${label}明显优势`;if(edge<=24)return `${side} ${label}强势领先`;return `${side} ${label}结构优势显著`;}
+function verdictText(prob,winner,tendency){const edge=Math.abs(prob-50),side=winner?teamLabel(winner):"",label=PROBABILITY_CALIBRATION.status==="validated"?"BP":"结构倾向";if(tendency&&!tendency.directionRobust)return "结构方向不稳健（敏感区间跨越 50）";if(!winner||edge<=3)return `${label}接近均势`;if(edge<=8)return `${side} ${label}小优`;if(edge<=15)return `${side} ${label}明显优势`;if(edge<=24)return `${side} ${label}强势领先`;return `${side} ${label}结构优势显著`;}
 function crossExamination(a,winner){
-  const win=winner==="blue"?a.blue:a.red,lose=winner==="blue"?a.red:a.blue,edge=Math.abs(a.blueProb-50),loserName=teamLabel(lose.team),winnerName=teamLabel(win.team),blueReady=a.blue.positionViability.professionalReady,redReady=a.red.positionViability.professionalReady,lines=[];
-  if(!blueReady&&!redReady)lines.push("双方都存在职业可行性缺口；当前百分比只表示两套非标准阵容之间的相对结构倾向。",`相对结构差异由${winnerName}暂时领先，但不改变双方均未通过职业可行性审查的结论。`);
-  else if(!blueReady&&redReady)lines.push("红方通过职业可行性审查；蓝方存在无法被相对评分覆盖的位置或职责缺口。",`${winnerName}的相对结构倾向更高，但绝对可行性结论仍以各自审查结果为准。`);
-  else if(blueReady&&!redReady)lines.push("蓝方通过职业可行性审查；红方存在无法被相对评分覆盖的位置或职责缺口。",`${winnerName}的相对结构倾向更高，但绝对可行性结论仍以各自审查结果为准。`);
+  const pointLeader=a.structuralTendency?.point?.blue>50?"blue":a.structuralTendency?.point?.blue<50?"red":null,comparisonLeader=a.structuralTendency?.leader||winner||pointLeader||"blue",win=comparisonLeader==="blue"?a.blue:a.red,lose=comparisonLeader==="blue"?a.red:a.blue,edge=Math.abs((a.structuralTendency?.point?.blue??a.blueProb)-50),loserName=teamLabel(lose.team),winnerName=teamLabel(win.team),blueReady=a.blue.positionViability.professionalReady,redReady=a.red.positionViability.professionalReady,directionRobust=a.structuralTendency?.directionRobust!==false,lines=[];
+  if(!blueReady&&!redReady)lines.push("双方都存在职业可行性缺口；当前指数只表示两套非标准阵容之间的相对结构倾向。",directionRobust?`相对结构差异由${winnerName}暂时领先，但不改变双方均未通过职业可行性审查的结论。`:"结构敏感区间跨越 50，当前方向不稳健；双方均未通过职业可行性审查。");
+  else if(!blueReady&&redReady)lines.push("红方通过职业可行性审查；蓝方存在无法被相对评分覆盖的位置或职责缺口。",directionRobust?`${winnerName}的相对结构倾向更高，但绝对可行性结论仍以各自审查结果为准。`:"结构敏感区间跨越 50，当前相对方向不稳健；绝对可行性结论仍以各自审查结果为准。");
+  else if(blueReady&&!redReady)lines.push("蓝方通过职业可行性审查；红方存在无法被相对评分覆盖的位置或职责缺口。",directionRobust?`${winnerName}的相对结构倾向更高，但绝对可行性结论仍以各自审查结果为准。`:"结构敏感区间跨越 50，当前相对方向不稳健；绝对可行性结论仍以各自审查结果为准。");
+  else if(!directionRobust)lines.push("双方均具备职业级闭环；结构敏感区间跨越 50，当前方向不稳健，不宣称任一方取得稳定优势。");
   else if(edge>20)lines.push(`双方均具备职业级闭环，${winnerName}拥有更可重复的执行路径；${loserName}需要主动规避多个正面职责比较。`);
-  else if(edge>9)lines.push(`双方均具备职业级闭环，${winnerName}取得职业 BP 明显优势；优势来自可定位的职责差，而不是英雄热度。`);
-  else if(edge>3)lines.push(`双方均具备职业级闭环，${winnerName}取得职业 BP 小优；弱势方仍可通过明确时间点和资源交换翻转。`);
-  else lines.push("双方均具备职业级闭环，当前职业 BP 接近均势。 ");
+  else if(edge>9)lines.push(`双方均具备职业级闭环，${winnerName}的结构倾向明显占优；差异来自可定位的职责，而不是英雄热度。`);
+  else if(edge>3)lines.push(`双方均具备职业级闭环，${winnerName}的结构倾向小优；弱势方仍可通过明确时间点和资源交换翻转。`);
+  else lines.push("双方均具备职业级闭环，当前结构倾向接近均势。 ");
+  if(!directionRobust){
+    const absoluteNotes=[...a.blue.critical.map(text=>`${teamLabel("blue")}：${text}`),...a.red.critical.map(text=>`${teamLabel("red")}：${text}`)].slice(0,4);lines.push(...absoluteNotes);
+    if(!absoluteNotes.length)lines.push("双方差异仍处于模型敏感范围内，暂不判定稳定弱势方。");
+    return [...new Set(lines)];
+  }
   lines.push(...lose.critical.slice(0,4));
   if(!lose.critical.length)lines.push((blueReady&&redReady)?`弱势主要来自多项指标的小幅累积差；${loserName}仍有完整阵容逻辑。`:`相对评分没有消除绝对职业可行性缺口。`);
   return lines;
@@ -3149,7 +3294,7 @@ function ruleLines(team){
   });
   return conditional.length||relational.length?[...conditional,...relational]:["没有触发需要额外计分的条件化规则或未解决威胁。"];
 }
-function laneFitLines(team){return team.profiles.map(p=>{const matrixLabel=MATRIX_CATEGORY_LABELS[p.fit.matrixCategory]||p.fit.matrixCategory,dynamicLabel=p.fit.label,categoryText=matrixLabel===dynamicLabel?matrixLabel:`${matrixLabel} → ${dynamicLabel}`,gate=p.fit.hardGatePassed?"硬门槛通过":`硬门槛失败（${[...new Set(p.fit.failedHardGates||[])].join("、")}）`,risk=p.fit.hardGatePassed?(p.fit.category==="standard"||p.fit.category==="establishedFlex"?"核心职责通过":(p.fit.matrixEvidence?.note||"需要阵容补偿")):gate;return `${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}：${categoryText}；${risk}；证据 ${Math.round(p.fit.evidenceScore)} / 100，置信度修正 ${p.fit.confidenceAdjust>=0?"+":""}${p.fit.confidenceAdjust}。`;});}
+function laneFitLines(team){return team.profiles.map(p=>{const matrixLabel=MATRIX_CATEGORY_LABELS[p.fit.matrixCategory]||p.fit.matrixCategory,dynamicLabel=p.fit.label,categoryText=matrixLabel===dynamicLabel?matrixLabel:`${matrixLabel} → ${dynamicLabel}`,gate=p.fit.hardGatePassed?"硬门槛通过":`硬门槛失败（${[...new Set(p.fit.failedHardGates||[])].join("、")}）`,risk=p.fit.hardGatePassed?(p.fit.category==="standard"||p.fit.category==="establishedFlex"?"核心职责通过":(p.fit.matrixEvidence?.note||"需要阵容补偿")):gate;return `${p.hero}·${LANE_MAP[p.lane]?.name||p.lane}：${categoryText}；${risk}；位置证据 ${Math.round(p.fit.evidenceScore)} / 100，证据修正 ${p.fit.confidenceAdjust>=0?"+":""}${p.fit.confidenceAdjust}。`;});}
 function dutyLines(team){const d=team.audit.duties,missing=new Set(team.audit.missingDuties);return Object.entries(TEAM_DUTY_AUDIT.labels).filter(([key])=>key in d&&key!=="projectilePressure").map(([key,label])=>`${missing.has(key)?"缺口":"完成"}｜${label} ${d[key].toFixed(1)}`);}
 function dutyOwnershipLines(team){
   const model=team.dutyOwnership,relevant=[...new Set(DUTY_CONCURRENCY_RULES.flatMap(rule=>rule.duties))];
@@ -3177,22 +3322,23 @@ function phaseComparisonLines(blue,red){
   if(!comparison.crossovers.length)return ["敌我转换｜三个分析窗口内没有出现明确的主动方反转；阶段指数只表示结构节奏，不是阶段胜率。"];
   return comparison.crossovers.map(item=>`敌我转换｜${TIME_PHASE_LABELS[item.from]}由${teamLabel(item.fromLeader)}主动，至${TIME_PHASE_LABELS[item.to]}转为${teamLabel(item.toLeader)}主动；这表示结构窗口交接，不是阶段胜率。`);
 }
-function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",dutyConcurrency:"职责并发冲突",phaseWindows:"时间窗衔接",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正",confidenceCorrection:"置信度修正（百分点）"},format=(value,key)=>{const digits=["dutyConcurrency","phaseWindows"].includes(key)&&Math.abs(value)>.000001&&Math.abs(value)<.05?2:1,zeroThreshold=.5*(10**-digits),rounded=Math.abs(value)<zeroThreshold?0:value;return `${rounded>0&&key!=="baseStructure"?"+":""}${rounded.toFixed(digits)}`;};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${format(b,key)}</td><td>${label}</td><td>${format(r,key)}</td></tr>`;}).join("");}
+function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",dutyConcurrency:"职责并发冲突",phaseWindows:"时间窗衔接",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正"},format=(value,key)=>{const digits=["dutyConcurrency","phaseWindows"].includes(key)&&Math.abs(value)>.000001&&Math.abs(value)<.05?2:1,zeroThreshold=.5*(10**-digits),rounded=Math.abs(value)<zeroThreshold?0:value;return `${rounded>0&&key!=="baseStructure"?"+":""}${rounded.toFixed(digits)}`;};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${format(b,key)}</td><td>${label}</td><td>${format(r,key)}</td></tr>`;}).join("");}
 function showDraftEvaluation(){
   const g=currentGame(),missing=[];
   for(const team of ["blue","red"]){if(!teamPicksLocked(team,g))missing.push(`${teamLabel(team)}尚未选满五人`);const assigned=new Set(g[team].picks.map(p=>p?.lane).filter(Boolean));if(assigned.size<5)missing.push(`${teamLabel(team)}尚未完成五个位置分配`);}
   if(missing.length){openModal(`<h2>暂时无法评审</h2><p>专业阵容评价必须建立在十名英雄和最终分路完整的前提下。</p><div class="code">${missing.map(x=>`• ${escapeText(x)}`).join("<br>")}</div><div class="modalActions"><button id="closeModal">关闭</button></div>`);$("#closeModal").onclick=closeModal;return;}
-  const a=analyzeDraft(),blue=a.blue,red=a.red,diffs=DIMENSIONS.map(([key,label])=>({key,label,d:blue.dims[key]-red.dims[key]})).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),reasons=diffs.slice(0,4).map(x=>dimReason(x.key,x.d>=0?blue:red,x.d>=0?red:blue,x.d));
-  const winner=a.blueProb>=50?"blue":"red",verdict=verdictText(a.blueProb,winner),interrogation=crossExamination(a,winner);
+  const a=analyzeDraft(),blue=a.blue,red=a.red,tendency=a.structuralTendency,diffs=DIMENSIONS.map(([key,label])=>({key,label,d:blue.dims[key]-red.dims[key]})).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),reasons=diffs.slice(0,4).map(x=>dimReason(x.key,x.d>=0?blue:red,x.d>=0?red:blue,x.d));
+  const winner=tendency.leader||(tendency.point.blue>50?"blue":tendency.point.blue<50?"red":null),verdict=verdictText(a.blueProb,winner,tendency),interrogation=crossExamination(a,winner);
   const rows=DIMENSIONS.map(([key,label])=>{const b=Math.round(blue.dims[key]),r=Math.round(red.dims[key]);return `<tr><td class="${b>r?"scoreWin":b<r?"scoreLose":""}">${b}</td><td>${label}</td><td class="${r>b?"scoreWin":r<b?"scoreLose":""}">${r}</td></tr>`;}).join("");
   const heroLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}·${LANE_MAP[p.lane].short}`).join(" / "),metaLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}：${p.meta.tier}${p.meta.adj?`（${p.meta.adj>0?"+":""}${p.meta.adj.toFixed(2)}）`:""}`).join("　");
-  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`概率映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
-  const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}降低置信度；${p.meta.note}`)];
-  const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"结构胜算":"结构倾向";
+  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`结构倾向映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
+  const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}增加位置不确定性；${p.meta.note}`)];
+  const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"已校准结构倾向":"未校准结构倾向",blueRange=tendency.presentation.range.blue,redRange=tendency.presentation.range.red,directionLine=tendency.directionRobust?`${teamLabel(tendency.leader)}的结构方向在当前敏感性扰动下保持稳定。`:"区间跨越 50，结构方向不稳健，不宣称任一方拥有稳定优势。";
   openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
-    <div class="reportMeta"><span class="pill">${EVAL_MODEL.name}</span><span class="pill">模型置信度 ${a.confidence}%</span><span class="pill">更新 ${EVAL_MODEL.updated}</span><span class="pill">${PATCH_CONTEXT.patch}</span></div>
-    <div class="reportHero"><div class="reportSide"><strong>${a.blueProb}%</strong><span>${escapeText(teamLabel("blue"))} · ${teamIdentity(blue)}<br>${heroLine(blue)}</span></div><div class="reportVersus">${probabilityLabel}<br>VS</div><div class="reportSide"><strong>${a.redProb}%</strong><span>${escapeText(teamLabel("red"))} · ${teamIdentity(red)}<br>${heroLine(red)}</span></div></div>
+    <div class="reportMeta"><span class="pill">${EVAL_MODEL.name}</span><span class="pill">证据完整度 ${a.evidenceCompleteness} / 100</span><span class="pill">更新 ${EVAL_MODEL.updated}</span><span class="pill">${PATCH_CONTEXT.patch}</span></div>
+    <div class="reportHero"><div class="reportSide"><strong>${a.blueProb}</strong><span>${escapeText(teamLabel("blue"))} · 倾向指数 / 100 · ${teamIdentity(blue)}<br>${heroLine(blue)}</span></div><div class="reportVersus">${probabilityLabel}<br>VS</div><div class="reportSide"><strong>${a.redProb}</strong><span>${escapeText(teamLabel("red"))} · 倾向指数 / 100 · ${teamIdentity(red)}<br>${heroLine(red)}</span></div></div>
     <div class="probTrack"><div class="probBlue" style="width:${a.blueProb}%"></div></div>
+    <section class="reportCard"><h3>结构敏感区间</h3><ul><li>${escapeText(teamLabel("blue"))}：${blueRange.lower}–${blueRange.upper}；点估计 ${a.blueProb}。</li><li>${escapeText(teamLabel("red"))}：${redRange.lower}–${redRange.upper}；点估计 ${a.redProb}。</li><li>风险分解：数据 ${Math.round(tendency.uncertainty.data.risk*100)} / 100，模型 ${Math.round(tendency.uncertainty.model.risk*100)} / 100，位置 ${Math.round(tendency.uncertainty.position.risk*100)} / 100。</li><li>${escapeText(directionLine)}</li><li>这是确定性模型敏感区间，不是统计置信区间，也没有统计置信水平。</li></ul></section>
     <section class="reportCard"><h3>综合 BP 倾向</h3><ul>${interrogation.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
     <div class="timeline">${phaseBox("前期 0–4 分钟","early",blue,red)}${phaseBox("中期 4–10 分钟","mid",blue,red)}${phaseBox("后期 10 分钟后","late",blue,red)}</div>
     <table class="scoreTable"><thead><tr><th>${escapeText(teamLabel("blue"))}</th><th>核心维度</th><th>${escapeText(teamLabel("red"))}</th></tr></thead><tbody>${rows}</tbody></table>
@@ -3205,7 +3351,7 @@ function showDraftEvaluation(){
       <section class="reportCard"><h3>强势窗口与节奏兑现</h3><ul>${[...phaseWindowLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...phaseWindowLines(red).map(x=>`${teamLabel("red")}：${x}`),...phaseComparisonLines(blue,red)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>条件化体系与通用 Counter</h3><ul>${[...ruleLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...ruleLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>非常规分路判读</h3><ul>${[...laneFitLines(blue).map(x=>`${teamLabel("blue")}：${x}`),...laneFitLines(red).map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
-      <section class="reportCard"><h3>绝对位置可用性</h3><ul><li>${escapeText(teamLabel("blue"))}：${escapeText(blue.positionViability.absoluteWarning)}</li><li>${escapeText(teamLabel("red"))}：${escapeText(red.positionViability.absoluteWarning)}</li>${a.absoluteWarnings.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
+      <section class="reportCard"><h3>绝对位置可用性</h3><ul><li>${escapeText(teamLabel("blue"))}：${escapeText(blue.positionViability.absoluteWarning)}</li><li>${escapeText(teamLabel("red"))}：${escapeText(red.positionViability.absoluteWarning)}</li></ul></section>
       <section class="reportCard"><h3>职业版本先验</h3><ul><li>${escapeText(teamLabel("blue"))}：${metaLine(blue)}</li><li>${escapeText(teamLabel("red"))}：${metaLine(red)}</li></ul></section>
       <section class="reportCard"><h3>结构性扣分与资源冲突</h3><ul>${[...blue.notes.map(x=>`${teamLabel("blue")}：${x}`),...blue.critical.map(x=>`${teamLabel("blue")}：${x}`),...red.notes.map(x=>`${teamLabel("red")}：${x}`),...red.critical.map(x=>`${teamLabel("red")}：${x}`)].map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>执行难度与模型不确定性</h3><ul><li>${escapeText(teamLabel("blue"))}执行难度 ${blue.audit.executionDifficulty.toFixed(1)} / 10</li><li>${escapeText(teamLabel("red"))}执行难度 ${red.audit.executionDifficulty.toFixed(1)} / 10</li>${(uncertainty.length?uncertainty:["当前十名英雄均有可用职业与位置证据。 "]).slice(0,8).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
@@ -3213,7 +3359,7 @@ function showDraftEvaluation(){
       <section class="reportCard"><h3>${escapeText(teamLabel("red"))}的取胜条件</h3><ul>${teamWinConditions(red,blue).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>数据覆盖与时效</h3><ul>${evidenceSummary.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
     </div>
-    <div class="methodNote"><b>判读边界：</b>这是 BP 结构评价，不是博彩概率，也不是比赛结果保证；不考虑选手临场状态，默认 KPL 级英雄熟练度。非常规阵容可能高度依赖特定队伍训练，小样本和未录入职业数据会使结果向 50% 收缩。职业可行性与相对结构倾向是两套独立结论；${PROBABILITY_CALIBRATION.note}</div>
+    <div class="methodNote"><b>判读边界：</b>这是 BP 结构评价，不是比赛胜率、统计置信区间或比赛结果保证；不考虑选手临场状态，默认 KPL 级英雄熟练度。非常规阵容可能高度依赖特定队伍训练，小样本和未录入职业数据会扩大敏感区间并使点估计向 50 收缩。职业可行性与相对结构倾向是两套独立结论；${PROBABILITY_CALIBRATION.note}</div>
     <div class="modalActions"><button id="closeModal">关闭</button></div>`);
   $("#modal").classList.add("report");$("#closeModal").onclick=closeModal;
 }
@@ -3242,13 +3388,13 @@ window.runDraftEvaluationTests=function(){
   add("明显错误位置仍受处罚",testPick("廉颇","后羿","王昭君","公孙离","张飞"),standardEnemy,r=>["unsupported","experimental"].includes(r.blue.profiles.find(p=>p.hero==="后羿").fit.category)&&r.blue.profiles.find(p=>p.hero==="后羿").fit.scoreAdjust<=-2.1,"后羿");
   add("双射手但职责完整",testPick("蒙恬","李元芳","弈星","后羿","张飞"),standardEnemy,r=>r.blue.scoreBreakdown.resourceConflict>-3&&r.blue.scoreBreakdown.structuralGaps>-6);
   add("多射手且经济冲突",testPick("百里守约","公孙离","艾琳","后羿","瑶"),standardEnemy,r=>r.blue.scoreBreakdown.resourceConflict<0);
-  add("Pick顺序不改变最终评价",testPick("廉颇","镜","王昭君","后羿","张飞"),standardEnemy,r=>{const stableCase=tests.find(test=>test.testName==="数值稳定且概率校准");const swapped=evaluateLineups([...stableCase.blue].reverse(),standardEnemy);return Math.abs(r.blueProb-swapped.blueProb)<=1;});
+  add("Pick顺序不改变最终评价",testPick("廉颇","镜","王昭君","后羿","张飞"),standardEnemy,r=>{const stableCase=tests.find(test=>test.testName==="结构倾向映射稳定且范围受控");const swapped=evaluateLineups([...stableCase.blue].reverse(),standardEnemy);return Math.abs(r.blueProb-swapped.blueProb)<=1;});
   add("巅峰对决允许双方同英雄",standardEnemy,standardEnemy,r=>Number.isFinite(r.blueProb)&&r.blueProb===50);
-  add("数值稳定且概率校准",testPick("廉颇","镜","王昭君","后羿","张飞"),testPick("吕布","赵云","弈星","公孙离","牛魔"),r=>Number.isFinite(r.blueProb)&&Number.isFinite(r.confidence)&&r.blueProb>=20&&r.blueProb<=80&&r.confidence>=38&&r.confidence<=90);
+  add("结构倾向映射稳定且范围受控",testPick("廉颇","镜","王昭君","后羿","张飞"),testPick("吕布","赵云","弈星","公孙离","牛魔"),r=>Number.isFinite(r.blueProb)&&Number.isFinite(r.evidenceCompleteness)&&r.blueProb>=20&&r.blueProb<=80&&r.evidenceCompleteness>=0&&r.evidenceCompleteness<=100);
   add("阿轲对抗路由统一矩阵否决",testPick("阿轲","镜","王昭君","后羿","张飞"),standardEnemy,r=>{const p=r.blue.profiles.find(x=>x.hero==="阿轲");return p.fit.category==="unsupported"&&!p.fit.hardGatePassed&&!r.blue.positionViability.professionalReady;},"阿轲");
   add("达摩中路由统一矩阵否决",testPick("廉颇","镜","达摩","后羿","张飞"),standardEnemy,r=>{const p=r.blue.profiles.find(x=>x.hero==="达摩");return p.fit.category==="unsupported"&&!p.fit.hardGatePassed&&!r.blue.positionViability.professionalReady;},"达摩");
   const results=tests.map(test=>{let analysis,error="";try{analysis=evaluateLineups(test.blue,test.red);}catch(e){error=e.message;}
-    const focus=analysis&&test.focusHero?analysis.blue.profiles.find(p=>p.hero===test.focusHero):null,passed=Boolean(analysis&&!error&&test.verify(analysis));return {testName:test.testName,passed,blueProbability:analysis?.blueProb??null,confidence:analysis?.confidence??null,triggeredRules:analysis?[...analysis.blue.rules.triggered,...analysis.red.rules.triggered].map(r=>r.id).join(", "):"",laneFitResult:focus?`${focus.fit.category}:${focus.fit.scoreAdjust.toFixed(2)}`:"",scoreBreakdown:analysis?JSON.stringify(analysis.blue.scoreBreakdown):"",explanation:error||focus?.fit.explanation||analysis?.blue.critical[0]||"生产评分函数运行正常"};});
+    const focus=analysis&&test.focusHero?analysis.blue.profiles.find(p=>p.hero===test.focusHero):null,passed=Boolean(analysis&&!error&&test.verify(analysis));return {testName:test.testName,passed,blueTendency:analysis?.blueProb??null,evidenceCompleteness:analysis?.evidenceCompleteness??null,triggeredRules:analysis?[...analysis.blue.rules.triggered,...analysis.red.rules.triggered].map(r=>r.id).join(", "):"",laneFitResult:focus?`${focus.fit.category}:${focus.fit.scoreAdjust.toFixed(2)}`:"",scoreBreakdown:analysis?JSON.stringify(analysis.blue.scoreBreakdown):"",explanation:error||focus?.fit.explanation||analysis?.blue.critical[0]||"生产评分函数运行正常"};});
   console.table(results);return {passed:results.filter(x=>x.passed).length,total:results.length,failed:results.filter(x=>!x.passed),results};
 };
 
@@ -3393,19 +3539,24 @@ const CALIBRATION_FIXTURES=[
   {id:"pick-order",label:"Pick 顺序变化但分路相同",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const reordered=evaluateLineups([...CALIBRATION_FIXTURES[0].blue].reverse(),[...CALIBRATION_FIXTURES[0].red].reverse());return a.blueProb===reordered.blueProb&&a.rawScoreDiff===reordered.rawScoreDiff;}},
   {id:"ake-damo-case",label:"阿轲 top 对达摩 mid 截图案例",blue:testPick("阿轲","李白","高渐离","狄仁杰","墨子"),red:testPick("钟无艳","赵云","达摩","马可波罗","孙膑"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" "),legacyPhrase=["双方阵容","都具备职业级闭环"].join("");return !a.blue.positionViability.professionalReady&&!a.red.positionViability.professionalReady&&!text.includes(legacyPhrase);}}
 ];
-window.runProbabilityCalibrationTests=function(){
+window.runStructuralTendencyTests=function(){
   const results=CALIBRATION_FIXTURES.map(fixture=>{let analysis,error="";try{analysis=evaluateLineups(fixture.blue,fixture.red);}catch(e){error=e.message;}
     let passed=false;try{passed=Boolean(analysis&&!error&&fixture.verify(analysis));}catch(e){error=e.message;}
     const diff=analysis?scoreBreakdownDiff(analysis):{};
-    return {id:fixture.id,label:fixture.label,passed,rawScoreDiff:analysis?.rawScoreDiff??null,rawProbability:analysis?.rawProbability??null,adjustedProbability:analysis?.confidenceAdjustedProbability??null,confidence:analysis?.confidence??null,displayedProbability:analysis?.displayedProbability??null,explanation:error||(!passed?"未满足校准断言":"") ,...diff};
+    return {id:fixture.id,label:fixture.label,passed,rawScoreDiff:analysis?.rawScoreDiff??null,rawProbability:analysis?.rawProbability??null,adjustedProbability:analysis?.confidenceAdjustedProbability??null,evidenceCompleteness:analysis?.evidenceCompleteness??null,displayedProbability:analysis?.displayedProbability??null,explanation:error||(!passed?"未满足结构倾向断言":"") ,...diff};
   });
   const observedZeroProbe="__observed_zero_probe__";PRO_STATS_OBSERVED_ZERO.add(observedZeroProbe);const statusResults=[
+    {id:"structural-config-audit",label:"结构倾向与敏感区间配置通过 Schema 审计",passed:STRUCTURAL_TENDENCY_CONFIG_AUDIT.passed,explanation:STRUCTURAL_TENDENCY_CONFIG_AUDIT.errors.join("；")},
+    {id:"calibration-contract-audit",label:"未校准元数据通过硬性契约审计",passed:PROBABILITY_CALIBRATION_AUDIT.passed,explanation:PROBABILITY_CALIBRATION_AUDIT.errors.join("；")},
+    {id:"uncalibrated-contract",label:"未校准结果不冒充赛果概率或统计置信区间",passed:(()=>{const a=evaluateLineups(CALIBRATION_FIXTURES[0].blue,CALIBRATION_FIXTURES[0].red),t=a.structuralTendency;return t.calibrationStatus==="uncalibrated"&&!t.isOutcomeProbability&&!t.range.isStatistical&&t.range.confidenceLevel===null&&t.calibration.heldOutGames===0;})(),explanation:""},
     {id:"career-status-enum",label:"职业统计状态枚举完整",passed:PRO_STATS_STATUS_ENUM.every(status=>["exact","observedZero","notImported","unavailable"].includes(status)),explanation:""},
     {id:"狄仁杰-notImported",label:"狄仁杰未因本地缺表误报无职业数据",passed:professionalStatsStatus("狄仁杰")==="notImported",explanation:`状态=${professionalStatsStatus("狄仁杰")}`},
     {id:"observedZero-distinct",label:"observedZero 与 notImported 可区分",passed:professionalStatsStatus(observedZeroProbe)==="observedZero"&&professionalStatsStatus("__not_imported_probe__")==="notImported",explanation:""}
   ];PRO_STATS_OBSERVED_ZERO.delete(observedZeroProbe);
   const allResults=[...results,...statusResults];console.table(allResults);return {passed:allResults.filter(x=>x.passed).length,total:allResults.length,failed:allResults.filter(x=>!x.passed),results:allResults};
 };
+/* 兼容旧调试入口；实际执行的是结构倾向不变量测试，不代表已经完成统计校准。 */
+window.runProbabilityCalibrationTests=window.runStructuralTendencyTests;
 
 function matrixAuditAnomalies(rows){
   const anomalies=[];
@@ -3463,7 +3614,7 @@ window.runPositionMatrixTests=function(){
   const scenario=evaluateLineups(testPick("阿轲","李白","高渐离","狄仁杰","墨子"),testPick("钟无艳","赵云","达摩","马可波罗","孙膑"));
   assert("场景中阿轲对抗路绝对警告",!scenario.blue.positionViability.professionalReady&&scenario.blue.positionViability.unsupportedHeroes.some(x=>x.includes("阿轲")));
   assert("场景中达摩中路绝对警告",!scenario.red.positionViability.professionalReady&&scenario.red.positionViability.unsupportedHeroes.some(x=>x.includes("达摩")));
-  assert("相对胜算仍为有限区间",scenario.blueProb>=20&&scenario.blueProb<=80);
+  assert("相对结构倾向仍为有限区间",scenario.blueProb>=20&&scenario.blueProb<=80);
   assert("未知英雄使用保守机制",laneFit({name:"未知测试英雄",roles:[],lanes:[],flexLanes:[]},"mid",{}).category==="unsupported");
   const results=checks.map(check=>({...check,status:check.passed?"PASS":"FAIL"}));
   console.table(results);return {passed:results.filter(check=>check.passed).length,total:results.length,failed:results.filter(check=>!check.passed),results};
@@ -3778,7 +3929,10 @@ function installTestApi(){
       phaseKeys:typeof TIME_PHASE_KEYS==="undefined"?[]:TIME_PHASE_KEYS,
       phaseSignalKeys:typeof PHASE_SIGNAL_KEYS==="undefined"?[]:PHASE_SIGNAL_KEYS,
       phaseWindowRules:typeof PHASE_WINDOW_RULES==="undefined"?[]:PHASE_WINDOW_RULES,
-      phasePositionWeights:typeof TIME_POSITION_PHASE_WEIGHTS==="undefined"?{}:TIME_POSITION_PHASE_WEIGHTS
+      phasePositionWeights:typeof TIME_POSITION_PHASE_WEIGHTS==="undefined"?{}:TIME_POSITION_PHASE_WEIGHTS,
+      probabilityCalibration:typeof PROBABILITY_CALIBRATION==="undefined"?{}:PROBABILITY_CALIBRATION,
+      probabilityCalibrationAudit:typeof PROBABILITY_CALIBRATION_AUDIT==="undefined"?{}:PROBABILITY_CALIBRATION_AUDIT,
+      structuralTendencyConfig:typeof STRUCTURAL_TENDENCY_CONFIG==="undefined"?{}:STRUCTURAL_TENDENCY_CONFIG
     }),
     evaluate:(bluePicks,redPicks)=>clone(evaluateLineups(clone(bluePicks),clone(redPicks))),
     threatResponse:(allySide,enemySide,existingCounter=0)=>{
@@ -3800,6 +3954,24 @@ function installTestApi(){
     comparePhaseWindows:(blue,red)=>{
       if(typeof comparePhaseWindows!=="function")throw new Error("时间窗对比模型尚未安装");
       return clone(comparePhaseWindows(clone(blue),clone(red)));
+    },
+    auditStructuralTendencyConfig:config=>typeof auditStructuralTendencyConfig==="function"?clone(auditStructuralTendencyConfig(config)):{passed:false,errors:["结构倾向配置审计尚未安装"]},
+    auditProbabilityCalibration:(calibration,config)=>typeof auditProbabilityCalibration==="function"?clone(auditProbabilityCalibration(calibration,config)):{passed:false,errors:["校准元数据审计尚未安装"]},
+    teamUncertainty:(team,config)=>{
+      if(typeof teamUncertaintyProfile!=="function")throw new Error("团队不确定性模型尚未安装");
+      return clone(teamUncertaintyProfile(team,config));
+    },
+    combineUncertainty:(blueRisk,redRisk,config)=>{
+      if(typeof combineMatchupUncertainty!=="function")throw new Error("敌我不确定性合并模型尚未安装");
+      return clone(combineMatchupUncertainty(blueRisk,redRisk,config));
+    },
+    mapStructuralTendency:(rawScoreDiff,uncertainty,config)=>{
+      if(typeof mapStructuralTendency!=="function")throw new Error("结构倾向映射尚未安装");
+      return clone(mapStructuralTendency(rawScoreDiff,uncertainty,config));
+    },
+    structuralTendency:(rawScoreDiff,blueTeam,redTeam,config)=>{
+      if(typeof evaluateStructuralTendency!=="function")throw new Error("结构倾向模型尚未安装");
+      return clone(evaluateStructuralTendency(rawScoreDiff,blueTeam,redTeam,config));
     },
     uiState:()=>clone({activeFilter,query,editingBan,pendingHero,currentStep:currentStep(),imageMode}),
     status:name=>clone(heroStatus(heroByName(name))),
