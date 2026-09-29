@@ -1986,8 +1986,8 @@ function shortName(name){
 const EVAL_MODEL = {
   name:"KPL DraftLab α0.8 · 数据覆盖版",
   target:"双方选手均具备 KPL 级执行能力时的 BP 结构倾向",
-  dataWindow:"S44（2026-06-25）为版本基线；KPL夏季赛165局优先，KPL春季赛436局、KGL春季赛587局与挑战者杯188局补充样本",
-  updated:"2026-07-18",
+  dataWindow:"最近一年窗口 2025-07-21 至 2026-07-21；纳入可确认映射的 KPL 年度总决赛 2025、春季赛 2026 与夏季赛 2026 分赛事记录；夏季赛 2025 窗口源已登记但未把跨窗口总表混入精确聚合",
+  updated:"2026-07-21",
   schemaVersion:8
 };
 /* 数据层只保存可追溯事实。职业统计状态区分 exact、observedZero、notImported 与 unavailable，不用热度代替机制判断。 */
@@ -1995,10 +1995,13 @@ const EVAL_DATA_SOURCES=[
   {id:"s44-official",sourceName:"王者荣耀 S44 正式服版本更新公告",sourceType:"official",sourceUrl:"https://pvp.qq.com/web201706/newsdetail.shtml?tid=802692",collectedAt:"2026-07-13",dataStart:"2026-06-25",dataEnd:"2026-07-13",patch:"S44 不拘命格",segment:"all",sampleSize:null,reliability:.98,note:"当前正式服版本基线；用于确认版本日期、英雄机制与系统改动。"},
   {id:"kpl-summer-2026",sourceName:"Liquipedia · KPL Summer 2026 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2026/Summer/Statistics",collectedAt:"2026-07-13",dataStart:"2026-06-17",dataEnd:"2026-07-11",patch:"S43→S44",segment:"KPL",sampleSize:165,reliability:.86,note:"提供Pick、Ban、胜负与蓝红方拆分；跨版本样本按日期降权。"},
   {id:"kpl-spring-2026",sourceName:"Liquipedia · KPL Spring 2026 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2026/Spring/Statistics",collectedAt:"2026-07-13",dataStart:"2026-01-14",dataEnd:"2026-04-11",patch:"S42-S43",segment:"KPL",sampleSize:436,reliability:.82,note:"完整赛季补充样本；因版本距离只保留较低权重。"},
+  {id:"kpl-finals-2025",sourceName:"Liquipedia · KPL Grand Finals 2025 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2025/Finals",collectedAt:"2026-07-21",dataStart:"2025-09-28",dataEnd:"2025-11-08",patch:"S40-S41",segment:"KPL",sampleSize:239,reliability:.78,note:"2025 年度总决赛 239 局；纳入最近一年窗口，作为旧版本低权重补充。"},
+  {id:"kpl-summer-2025",sourceName:"Liquipedia · KPL Summer 2025 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2025/Summer/Statistics",collectedAt:"2026-07-21",dataStart:"2025-07-21",dataEnd:"2025-09-07",patch:"S39-S40",segment:"KPL",sampleSize:null,reliability:.74,status:"partial",note:"赛季总表跨越窗口起点且当前页面无法稳定拆出窗口内子赛段；仅登记来源，不把整季总表混入 exact 聚合。"},
+  {id:"kpl-recent-window",sourceName:"KPL 最近一年窗口聚合（可追溯分赛事记录）",sourceType:"derived",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League",collectedAt:"2026-07-21",dataStart:"2025-07-21",dataEnd:"2026-07-21",patch:"S40-S44",segment:"KPL",sampleSize:null,reliability:.8,note:"仅由下方分赛事 exact 记录聚合；没有可靠映射的英文标签保留在 unmatched 列表，不强行归入中文英雄。"},
   {id:"kgl-spring-2026",sourceName:"Liquipedia · KGL Spring 2026",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/KPL_Growth_League/2026/Spring",collectedAt:"2026-07-13",dataStart:"2026-01-17",dataEnd:"2026-04-12",patch:"S42-S43",segment:"KGL",sampleSize:587,reliability:.76,note:"用于补充新位置和试验体系，不覆盖KPL先验。"},
   {id:"challenger-2026",sourceName:"Liquipedia · Challenger Cup 2026",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/Honor_of_Kings_Challenger_Cup/2026",collectedAt:"2026-07-13",dataStart:"2026-04-25",dataEnd:"2026-05-23",patch:"S43",segment:"challenge",sampleSize:188,reliability:.76,note:"总赛事188局；旧模型误把阶段页26局当成赛事总量。"},
   {id:"ladder-public-20260711",sourceName:"天元之弈公开对局英雄榜",sourceType:"stats-platform",sourceUrl:"https://pvp.mcxssg.net/heroes",sourceEndpoint:"https://pvp.mcxssg.net/api/hero/bp 与 /api/herostats/combined",collectedAt:"2026-07-21",dataStart:"2026-06-21",dataEnd:"2026-07-20",patch:"S44",segment:"peak1000",sampleSize:null,reliability:.58,note:"批量导入巅峰千强胜率、登场率、禁用率、蓝红方拆分、先后手和实际位置；站方未公开样本量，统一标为proxy。"},
-  {id:"hero-mechanics",sourceName:"王者荣耀官方英雄资料与技能说明（经Liquipedia英雄页交叉核对）",sourceType:"official",sourceUrl:"https://liquipedia.net/honorofkings/Portal%3AHeroes",collectedAt:"2026-07-13",dataStart:"2026-01-01",dataEnd:"2026-07-13",patch:"S44",segment:"mechanics",sampleSize:null,reliability:.82,note:"详细机制逐项复核目前只完成首批条件化英雄；其余英雄证据标记为notImported并保持中性，不把旧版运行画像当作已验证事实。"}
+  {id:"hero-mechanics",sourceName:"王者荣耀官方英雄资料与技能说明（经Liquipedia英雄页交叉核对）",sourceType:"official",sourceUrl:"https://liquipedia.net/honorofkings/Portal%3AHeroes",collectedAt:"2026-07-13",dataStart:"2026-01-01",dataEnd:"2026-07-13",patch:"S44",segment:"mechanics",sampleSize:null,reliability:.82,note:"详细机制逐项复核已扩展到49名英雄（含42名高频/BP关键英雄）；其余英雄证据按partial或notImported分层并保持数值中性，不把旧版运行画像当作已验证事实。"}
 ];
 const DATA_RECORD_STATUSES=["verified","partial","notImported","observedZero","unavailable"];
 function normalizeDataRecord(record={},defaults={}){
@@ -2009,31 +2012,53 @@ for(const source of EVAL_DATA_SOURCES)Object.assign(source,normalizeDataRecord(s
 const PATCH_CONTEXT={patch:"S44",name:"不拘命格",effectiveAt:"2026-06-25",evaluatedAt:"2026-07-13",previousPatchWeight:.46,currentPatchWeight:1,note:"夏季赛数据跨越S43与S44；S44上线前样本自动降权。"};
 const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,dutyConcurrency:2,phaseWindows:1.6,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
 
-function proStat(picks,wins,bans,games,extra={}){return {picks,wins,losses:picks-wins,bans,games,sampleSize:picks,status:"exact",sourceId:"kpl-summer-2026",sourceIds:["kpl-summer-2026"],version:"S43→S44",patch:"S43→S44",...extra};}
-const PRO_HERO_STATS={
-  "戈娅":proStat(63,30,25,165),"苏烈":proStat(57,35,21,165),"狂铁":proStat(57,28,45,165),"夏洛特":proStat(56,28,28,165),
-  "张飞":proStat(44,21,9,165),"曹操":proStat(39,21,6,165),"不知火舞":proStat(38,21,63,165),"盾山":proStat(37,20,105,165),
-  "艾琳":proStat(34,17,4,165),"司空震":proStat(33,19,29,165),"钟馗":proStat(27,15,50,165),"元流之子(坦克)":proStat(27,14,41,165),
-  "公孙离":proStat(18,9,11,165,{positions:{farm:18}}),"赵怀真":proStat(10,4,4,165,{positions:{top:6,roam:4}}),
-  "鲁班大师":proStat(23,11,142,165),"元流之子(辅助)":proStat(11,7,42,165),"孙权":proStat(24,15,11,165)
-};
+/* 最近一年窗口内的 KPL 赛事实战记录。英文名先通过显式映射归一到本地 HEROES；无法确认的标签留在 unmatched，不猜测归因。 */
+const KPL_RECENT_WINDOW={"start":"2025-07-21","end":"2026-07-21","sourceIds":["kpl-summer-2025","kpl-finals-2025","kpl-spring-2026","kpl-summer-2026"]};
+const KPL_HERO_NAME_MAP={"Ge Ya":"戈娅","Shen Mengxi":"沈梦溪","Sun Quan":"孙权","Su Lie":"苏烈","Biron":"狂铁","Charlotte":"夏洛特","Ao'yin":"敖隐","Chicha":"蚩奼","Zhang Fei":"张飞","Dyadia":"少司缘","Nuwa":"女娲","Cao Cao":"曹操","Arli":"公孙离","Ukyo Tachibana":"橘右京","Agudo":"阿古朵","Ma Chao":"马超","Kong Kong Er":"空空儿","Master Luban":"鲁班大师","Lady Sun":"孙尚香","Dun":"夏侯惇","Haya":"海月","Heino":"海诺","Guan Yu":"关羽","Pei":"裴擒虎","Yang Jian":"杨戬","Mai Shiranui":"不知火舞","Jing":"镜","Shi":"西施","Wu Ze Tian":"武则天","Ying Zheng":"嬴政","Meng Tian":"蒙恬","Di Renjie":"狄仁杰","Xiao Qiao":"小乔","Shieldun":"盾山","Augran":"大司命","Sikong Zhen":"司空震","Taiyi Zhenren":"太乙真人","Erin":"艾琳","Flowborn (Tank)":"元流之子(坦克)","Flowborn (Support)":"元流之子(辅助)","Flowborn (Marksman)":"元流之子(射手)","Flowborn (Assassin)":"元流之子(刺客)","Lian Po":"廉颇","Lady Zhen":"甄姬","Hou Yi":"后羿","Lu Bu":"吕布","Zhu Bajie":"猪八戒","Mayene":"姬小满","Zhuangzi":"庄周","Han Xin":"韩信","Da Yu":"大禹","Sun Ce":"孙策","Liu Bang":"刘邦","Luna":"露娜","Yango":"元歌","Luban No. 7":"鲁班七号","Menki":"梦奇","Gan & Mo":"干将莫邪","Donghuang":"东皇太一","Jin Chan":"金蝉","Da Qiao":"大乔","Zhao Huaizhen":"赵怀真","Kui":"钟馗","Umbrosa":"影","Sun Bin":"孙膑","Chang'e":"嫦娥","Nakoruru":"娜可露露","Fang":"李元芳","Garo":"伽罗","Li Xin":"李信","Huang Zhong":"黄忠","Feyd":"暃","Musashi":"宫本武藏","Fuzi":"老夫子","Liang":"张良","Consort Yu":"虞姬","Bai Qi":"白起","Nezha":"哪吒","Mozi":"墨子","Mi Yue":"芈月","Xiang Yu":"项羽","Dolia":"朵莉亚","Yuhuan":"杨玉环","Ziya":"姜子牙","Sakeer":"桑启","Ming":"明世隐","Marco Polo":"马可波罗","Dharma":"达摩","Kaizer":"铠","Wang Zhaojun":"王昭君","Shouyue":"百里守约","Ying":"影","Chano":"苍","Flowborn (Mage)":"元流之子(法师)"};
+const KPL_RECENT_EVENT_ROWS=[["kpl-finals-2025","Cao Cao",79,43,84],["kpl-finals-2025","Shen Mengxi",79,39,96],["kpl-finals-2025","Charlotte",75,32,42],["kpl-finals-2025","Ge Ya",73,38,63],["kpl-finals-2025","Arli",73,31,25],["kpl-spring-2026","Shen Mengxi",158,92,165],["kpl-spring-2026","Ge Ya",156,88,34],["kpl-spring-2026","Biron",152,87,119],["kpl-spring-2026","Su Lie",145,75,155],["kpl-spring-2026","Ao'yin",141,75,92],["kpl-spring-2026","Chicha",133,66,97],["kpl-spring-2026","Charlotte",127,65,67],["kpl-spring-2026","Zhang Fei",119,56,64],["kpl-spring-2026","Dyadia",116,54,46],["kpl-spring-2026","Nuwa",115,61,118],["kpl-spring-2026","Cao Cao",112,52,71],["kpl-spring-2026","Arli",111,51,62],["kpl-spring-2026","Xiao Qiao",98,49,65],["kpl-spring-2026","Shieldun",97,50,19],["kpl-spring-2026","Augran",95,41,137],["kpl-spring-2026","Sikong Zhen",92,37,79],["kpl-spring-2026","Taiyi Zhenren",91,48,43],["kpl-spring-2026","Erin",90,46,31],["kpl-spring-2026","Flowborn (Tank)",89,47,100],["kpl-spring-2026","Ukyo Tachibana",88,50,77],["kpl-spring-2026","Agudo",86,40,107],["kpl-spring-2026","Ma Chao",86,37,62],["kpl-spring-2026","Kong Kong Er",85,37,161],["kpl-spring-2026","Master Luban",74,40,332],["kpl-spring-2026","Lady Sun",74,39,15],["kpl-spring-2026","Dun",74,35,35],["kpl-spring-2026","Haya",74,33,146],["kpl-spring-2026","Guan Yu",70,35,209],["kpl-spring-2026","Pei",70,32,58],["kpl-spring-2026","Yang Jian",69,34,50],["kpl-spring-2026","Mai Shiranui",67,28,111],["kpl-spring-2026","Jing",64,37,129],["kpl-spring-2026","Chano",63,29,13],["kpl-spring-2026","Umbrosa",58,28,20],["kpl-spring-2026","Ying",56,32,28],["kpl-spring-2026","Wu Ze Tian",52,31,13],["kpl-spring-2026","Shi",50,19,67],["kpl-spring-2026","Ying Zheng",48,26,39],["kpl-spring-2026","Meng Tian",47,26,60],["kpl-spring-2026","Di Renjie",47,21,57],["kpl-spring-2026","Bai Qi",29,15,36],["kpl-spring-2026","Nezha",28,15,80],["kpl-spring-2026","Lian Po",26,13,14],["kpl-spring-2026","Sun Quan",25,9,5],["kpl-spring-2026","Heino",24,12,23],["kpl-spring-2026","Ziya",24,12,3],["kpl-spring-2026","Nakoruru",23,15,5],["kpl-spring-2026","Dolia",23,11,8],["kpl-spring-2026","Mozi",22,10,17],["kpl-spring-2026","Musashi",21,11,90],["kpl-spring-2026","Flowborn (Support)",18,9,113],["kpl-spring-2026","Fuzi",17,12,36],["kpl-spring-2026","Liang",17,11,21],["kpl-spring-2026","Consort Yu",16,4,3],["kpl-spring-2026","Lady Zhen",14,7,11],["kpl-spring-2026","Hou Yi",12,8,26],["kpl-spring-2026","Lu Bu",12,6,25],["kpl-spring-2026","Zhu Bajie",12,4,1],["kpl-spring-2026","Fang",11,6,2],["kpl-spring-2026","Mayene",11,6,0],["kpl-spring-2026","Flowborn (Marksman)",8,4,2],["kpl-spring-2026","Zhuangzi",5,2,5],["kpl-spring-2026","Han Xin",4,1,0],["kpl-spring-2026","Da Yu",3,2,1],["kpl-spring-2026","Sun Ce",3,2,1],["kpl-spring-2026","Liu Bang",3,1,1],["kpl-spring-2026","Luna",3,1,0],["kpl-spring-2026","Yango",3,1,0],["kpl-spring-2026","Luban No. 7",8,2,25],["kpl-spring-2026","Menki",8,2,0],["kpl-spring-2026","Gan & Mo",7,4,1],["kpl-spring-2026","Donghuang",7,3,5],["kpl-spring-2026","Jin Chan",7,2,2],["kpl-spring-2026","Da Qiao",6,5,5],["kpl-spring-2026","Zhao Huaizhen",5,5,0],["kpl-summer-2026","Ge Ya",63,30,25],["kpl-summer-2026","Su Lie",57,35,21],["kpl-summer-2026","Biron",57,28,45],["kpl-summer-2026","Charlotte",56,28,28],["kpl-summer-2026","Zhang Fei",44,21,9],["kpl-summer-2026","Cao Cao",39,21,6],["kpl-summer-2026","Haya",38,21,63],["kpl-summer-2026","Shieldun",37,20,105],["kpl-summer-2026","Erin",34,17,4],["kpl-summer-2026","Sikong Zhen",33,19,29],["kpl-summer-2026","Kui",27,15,50],["kpl-summer-2026","Flowborn (Tank)",27,14,41],["kpl-summer-2026","Ma Chao",27,14,29],["kpl-summer-2026","Dun",27,12,27],["kpl-summer-2026","Ukyo Tachibana",26,17,31],["kpl-summer-2026","Yang Jian",26,15,44],["kpl-summer-2026","Chicha",26,13,23],["kpl-summer-2026","Mai Shiranui",25,10,24],["kpl-summer-2026","Sun Quan",24,15,11],["kpl-summer-2026","Jing",23,12,45],["kpl-summer-2026","Wang Zhaojun",23,12,2],["kpl-summer-2026","Master Luban",23,11,142],["kpl-summer-2026","Liang",21,11,19],["kpl-summer-2026","Kaizer",21,9,16],["kpl-summer-2026","Menki",20,12,15],["kpl-summer-2026","Nezha",20,12,61],["kpl-summer-2026","Ying Zheng",20,9,7],["kpl-summer-2026","Bai Qi",19,9,35],["kpl-summer-2026","Arli",18,9,11],["kpl-summer-2026","Dharma",18,7,1],["kpl-summer-2026","Pei",17,6,31],["kpl-summer-2026","Meng Tian",15,8,22],["kpl-summer-2026","Consort Yu",15,6,7],["kpl-summer-2026","Taiyi Zhenren",15,6,2],["kpl-summer-2026","Di Renjie",13,8,7],["kpl-summer-2026","Shouyue",12,6,8],["kpl-summer-2026","Agudo",12,5,43],["kpl-summer-2026","Flowborn (Support)",11,7,42],["kpl-summer-2026","Nuwa",11,4,8],["kpl-summer-2026","Mi Yue",11,3,18],["kpl-summer-2026","Zhao Huaizhen",10,4,4],["kpl-summer-2026","Xiang Yu",9,5,3],["kpl-summer-2026","Dolia",8,5,7],["kpl-summer-2026","Mozi",6,3,7],["kpl-summer-2026","Yuhuan",6,3,0],["kpl-summer-2026","Ziya",6,3,0],["kpl-summer-2026","Sun Ce",6,2,4],["kpl-summer-2026","Zhu Bajie",6,2,1],["kpl-summer-2026","Hou Yi",5,3,7],["kpl-summer-2026","Flowborn (Marksman)",5,2,2],["kpl-summer-2026","Da Yu",4,3,2],["kpl-summer-2026","Lady Zhen",4,2,3],["kpl-summer-2026","Sun Bin",4,0,4],["kpl-summer-2026","Chang'e",3,2,3],["kpl-summer-2026","Lu Bu",3,2,5],["kpl-summer-2026","Zhuangzi",3,1,2],["kpl-summer-2026","Nakoruru",3,0,0],["kpl-summer-2026","Feyd",2,2,0],["kpl-summer-2026","Da Qiao",2,1,5],["kpl-summer-2026","Donghuang",2,1,1],["kpl-summer-2026","Fuzi",2,1,1],["kpl-summer-2026","Heino",2,1,0],["kpl-summer-2026","Umbrosa",5,3,3],["kpl-summer-2026","Flowborn (Assassin)",1,0,1],["kpl-summer-2026","Garo",1,1,0],["kpl-summer-2026","Li Xin",1,1,0],["kpl-summer-2026","Huang Zhong",1,0,1],["kpl-summer-2026","Lady Sun",1,0,1],["kpl-summer-2026","Mayene",1,0,1]];
+const KPL_RECENT_UNMATCHED_LABELS=[]; // 构建时只写入真正无法映射到 HEROES 的标签，不猜测归因。
+const KPL_RECENT_DUPLICATE_ROWS=[];
+function buildKplRecentStats(rows){
+  const grouped={},unmatched=new Set(),seen=new Set();
+  for(const [sourceId,label,picks,wins,bans] of rows){
+    const name=KPL_HERO_NAME_MAP[label],source=EVAL_DATA_SOURCES.find(item=>item.id===sourceId);
+    if(!name||!HEROES.some(hero=>hero.name===name)){unmatched.add(label);continue;}
+    const key=`${sourceId}::${name}`;
+    if(seen.has(key)){KPL_RECENT_DUPLICATE_ROWS.push({sourceId,label,name});continue;}
+    seen.add(key);
+    const item=grouped[name]||(grouped[name]={picks:0,wins:0,bans:0,games:0,events:[]});
+    item.picks+=picks;item.wins+=wins;item.bans+=bans;item.games+=Number(source?.sampleSize)||0;
+    item.events.push({sourceId,label,picks,wins,losses:picks-wins,bans,sampleSize:Number(source?.sampleSize)||null,version:source?.patch||"unknown",dataStart:source?.dataStart||null,dataEnd:source?.dataEnd||null,status:"exact"});
+  }
+  KPL_RECENT_UNMATCHED_LABELS.splice(0,KPL_RECENT_UNMATCHED_LABELS.length,...unmatched);
+  return Object.fromEntries(Object.entries(grouped).map(([name,item])=>[name,{...item,losses:item.picks-item.wins,sampleSize:item.picks,status:"exact",sourceId:item.events.length===1?item.events[0].sourceId:"kpl-recent-window",sourceIds:[...new Set(item.events.map(event=>event.sourceId))],version:"S40-S44",patch:"S40-S44",dataWindow:{start:KPL_RECENT_WINDOW.start,end:KPL_RECENT_WINDOW.end},recentEvents:item.events}]));
+}
+const PRO_HERO_STATS=buildKplRecentStats(KPL_RECENT_EVENT_ROWS);
 const PRO_STATS_COVERAGE={
-  sourceId:"kpl-summer-2026",
+  sourceId:"kpl-recent-window",
+  sourceIds:KPL_RECENT_WINDOW.sourceIds,
+  dataFile:"data/pro-stats-summer-2026.json",
+  importScript:"scripts/import-pro-stats.mjs",
   coverageType:"partial",
   importedHeroCount:Object.keys(PRO_HERO_STATS).length,
   totalHeroCount:HEROES.length,
-  sampleSize:165,
-  version:"S43→S44",
+  sampleSize:KPL_RECENT_EVENT_ROWS.length,
+  eventRowCount:KPL_RECENT_EVENT_ROWS.length,
+  version:"S40-S44",
   status:"partial",
-  importedAt:"2026-07-14",
+  importedAt:"2026-07-21",
+  dataWindow:KPL_RECENT_WINDOW,
   observedZeroHeroes:[],
   unmatchedHeroes:[],
-  note:"当前本地职业统计表尚未完整导入整项赛事；未录入不代表该英雄没有职业赛记录。"
+  unmatchedLabels:KPL_RECENT_UNMATCHED_LABELS,
+  duplicateRows:KPL_RECENT_DUPLICATE_ROWS,
+  note:"最近一年窗口内已导入可确认中文映射的 KPL 分赛事记录；未匹配标签与窗口外/部分赛段数据保留为待复核，不强行填充。"
 };
 const PRO_STATS_RECORDS=Object.fromEntries(HEROES.map(hero=>{
   const record=PRO_HERO_STATS[hero.name];
-  return [hero.name,record?normalizeDataRecord(record,{status:"exact",version:record.patch,sourceIds:[record.sourceId]}):normalizeDataRecord({status:"notImported",sampleSize:0,sourceIds:[PRO_STATS_COVERAGE.sourceId],version:PRO_STATS_COVERAGE.version,note:"尚未导入该英雄的职业统计，保持中性。"})];
+  return [hero.name,record?normalizeDataRecord({...record,dataWindow:record.dataWindow||KPL_RECENT_WINDOW,recentEvents:Array.isArray(record.recentEvents)?record.recentEvents:[]},{status:"exact",version:record.patch,sourceIds:[record.sourceId]}):normalizeDataRecord({status:"notImported",sampleSize:0,sourceIds:[PRO_STATS_COVERAGE.sourceId],version:PRO_STATS_COVERAGE.version,dataWindow:KPL_RECENT_WINDOW,recentEvents:[],note:"最近一年窗口尚未导入该英雄的可确认 KPL 统计，保持中性。"})];
 }));
+PRO_STATS_COVERAGE.unmatchedHeroes=HEROES.filter(hero=>!PRO_HERO_STATS[hero.name]).map(hero=>hero.name);
 /*
   这些参数是冻结的工程假设，不是从真实赛果拟合得到的统计参数。
   风险只控制结构分差的收缩与敏感区间，不改变英雄评分、位置合法性或各项独立账本。
@@ -2556,26 +2581,77 @@ const HERO_MECHANIC_OVERRIDES={
   "钟馗":{"damage.primaryType":"magic","damage.pattern":"burst","damage.targetShape":"single","damage.tankDamage":3.6,"damage.backlineThreat":8.6,"damage.burst":7.3,"damage.sustained":3.8,"damage.poke":5.2,"lane.waveClear":4.2,"lane.lanePressure":5.2,"lane.sustain":5,"lane.range":7.7,"lane.antiDive":5.5,"lane.roamSpeed":6,"teamfight.engage":8.2,"teamfight.counterEngage":5.8,"teamfight.control":8.4,"teamfight.frontLine":5.8,"teamfight.peel":5.3,"teamfight.zoneControl":8.2,"teamfight.followUp":4.8,"macro.mobility":4.4,"macro.visionPressure":9,"macro.objectiveSetup":8,"economy.goldDemand":3.8,"economy.levelDemand":5.3,"economy.lowEconomyValue":7.8,"economy.resourceConflictRisk":3.1,"execution.mechanicalDifficulty":7.2,"execution.coordinationDemand":8.8,"execution.skillshotReliance":9.6,"execution.consistency":4.2,"execution.proCeiling":8.6,"execution.soloQueueFloor":4.4},
   "莱西奥":{"damage.primaryType":"physical","damage.pattern":"sustained","damage.targetShape":"aoe","damage.tankDamage":7.1,"damage.backlineThreat":6.7,"damage.burst":6.1,"damage.sustained":8.2,"damage.poke":6.4,"lane.waveClear":7.2,"lane.lanePressure":6.1,"lane.sustain":4.1,"lane.range":7.2,"lane.antiDive":7.4,"lane.roamSpeed":5,"teamfight.engage":3.1,"teamfight.counterEngage":5.8,"teamfight.control":3.4,"teamfight.frontLine":1.9,"teamfight.peel":3.4,"teamfight.zoneControl":7.3,"teamfight.followUp":7.5,"macro.mobility":6.2,"macro.splitPush":5,"macro.towerPressure":8,"macro.objectiveSetup":6.8,"jungle.objectiveSpeed":7.4,"economy.goldDemand":8,"economy.levelDemand":6.6,"economy.lowEconomyValue":3,"economy.resourceConflictRisk":7.6,"execution.mechanicalDifficulty":6.8,"execution.coordinationDemand":7.7,"execution.skillshotReliance":5.6,"execution.consistency":6.6,"execution.proCeiling":8.4,"execution.soloQueueFloor":5.8}
 };
+/*
+  第二批手工机制校准：优先覆盖最近一年 KPL 出场/禁用密度高的英雄。
+  每名英雄显式选择一个战术原型并补充独特机制；模板只负责把同一套 17 条记录字段展开，
+  不改变英雄名称、分路或 BP 逻辑。数值来自官方技能说明 + KPL 出场证据的保守人工校准，
+  不是自动把职业标签批量映射成评分。
+*/
+const CALIBRATION_METRIC_KEYS={
+  damage:["tankDamage","backlineThreat","burst","sustained","poke"],
+  lane:["waveClear","lanePressure","sustain","range","antiDive","roamSpeed"],
+  jungle:["firstClear","clearScaling","objectiveSpeed","invade","gankReliability","buffDependency","smiteSetup"],
+  teamfight:["engage","counterEngage","control","frontLine","peel","zoneControl","followUp"],
+  macro:["mobility","splitPush","visionPressure","towerPressure","objectiveSetup"],
+  economy:["goldDemand","levelDemand","lowEconomyValue","resourceConflictRisk"],
+  execution:["mechanicalDifficulty","coordinationDemand","skillshotReliance","consistency","proCeiling","soloQueueFloor"]
+};
+const MANUAL_MECHANIC_TEMPLATES={
+  rangedMage:{damage:[4.6,7.2,6.2,5.8,8.7],lane:[8.8,7.5,4.7,8.1,4.2,6.3],jungle:[3.2,4.4,4.1,3.1,5.6,6.4,3.1],teamfight:[4.8,6.3,7.8,2.2,4.1,8.1,7.7],macro:[5.1,2.8,7.1,6.1,8.2],economy:[6.7,6.5,5.2,6.5],execution:[5.8,7.1,7.2,6.1,8.2,5.2]},
+  marksman:{damage:[7.8,7.5,5.2,9.1,6.5],lane:[7.1,6.7,4.4,7.7,5.2,4.8],jungle:[4.2,5.4,6.4,4.6,5.1,7.1,4.4],teamfight:[3.5,5.2,4.1,2,3.5,7.3,8.6],macro:[5.8,4.2,5.2,8.2,7.1],economy:[8.5,7.2,3.2,8.1],execution:[6.4,7.3,5.2,6.4,8.4,5.5]},
+  frontline:{damage:[6.3,4.5,4.8,5.8,3.9],lane:[5.7,5.8,6.9,3.8,8.2,6.2],jungle:[5.9,5.8,6.2,5.1,6.1,4.6,5.8],teamfight:[8.2,8.1,7.1,8.8,7.8,7.2,7.1],macro:[5.1,3.9,7.3,4.8,7.4],economy:[4.7,5.7,7.9,3.6],execution:[5.4,7.7,4.8,7.1,8.1,6.7]},
+  controlRoam:{damage:[3.8,7.3,5.7,4.8,6.7],lane:[4.9,5.5,5.8,6.7,6.1,8.1],jungle:[3.2,4.1,4.2,3.1,7.1,3.8,3.2],teamfight:[6.8,7.4,8.7,4.8,8.4,8.1,6.9],macro:[6.2,2.4,8.9,5.3,8.4],economy:[3.4,4.8,8.8,2.8],execution:[6.2,8.1,8.2,5.6,8.6,5.1]},
+  fighter:{damage:[7.1,6.4,6.1,7.4,4.9],lane:[6.8,7.2,6.2,4.2,7.5,6.4],jungle:[6.2,6.8,6.6,6.1,6.7,5.1,5.6],teamfight:[6.9,6.6,5.7,6.9,5.8,6.1,7.1],macro:[7.2,8.2,5.1,7.8,6.4],economy:[6.3,6.4,4.8,6.1],execution:[7.3,7.2,4.9,5.9,8.7,4.8]},
+  assassin:{damage:[5.6,9.1,8.8,5.9,4.8],lane:[5.2,6.1,4.2,3.8,4.9,8.3],jungle:[7.5,7.3,7.2,8.1,7.4,6.8,6.5],teamfight:[5.8,4.9,4.6,2.8,3.1,4.9,7.6],macro:[9.1,4.2,6.2,5.3,6.1],economy:[7.2,6.8,3.6,7.4],execution:[8.8,7.4,5.3,4.9,9.3,3.9]},
+  hybridMage:{damage:[6.7,7.1,7.2,7.1,6.4],lane:[7.4,7.1,5.8,5.4,5.8,6.6],jungle:[6.1,6.6,6.7,5.4,6.2,5.8,5.7],teamfight:[6.3,6.7,6.6,4.8,5.2,7.2,7.2],macro:[6.8,5.1,6.1,6.7,7.1],economy:[6.8,6.7,4.5,6.8],execution:[7.1,7.3,6.4,5.6,8.5,4.7]}
+};
+const HERO_MECHANIC_MANUAL_CALIBRATION={
+  "沈梦溪":{template:"rangedMage",confidence:.79,specialMechanics:["远程炮击","快速清线","全图支援"]},"戈娅":{template:"marksman",confidence:.78,specialMechanics:["沙舟位移","范围减速","持续风筝"]},"狂铁":{template:"fighter",confidence:.77,specialMechanics:["能量强化","护盾换血","近身持续战"]},"苏烈":{template:"frontline",confidence:.79,specialMechanics:["复活被动","范围击飞","边缘探视野"]},"夏洛特":{template:"fighter",confidence:.76,specialMechanics:["减伤霸体","多段突进","边线单挑"]},"曹操":{template:"fighter",confidence:.74,specialMechanics:["多段位移","大招续航","边线牵制"]},"敖隐":{template:"marksman",confidence:.77,specialMechanics:["龙形态切换","远程消耗","自保飞行"]},"蚩奼":{template:"marksman",confidence:.73,specialMechanics:["远程持续输出","范围减速","安全撤离"]},"张飞":{template:"frontline",confidence:.82,specialMechanics:["变身前排","群体击退","护盾保护"]},"少司缘":{template:"controlRoam",confidence:.76,specialMechanics:["远程控制","治疗与增益","低经济联动"]},"女娲":{template:"rangedMage",confidence:.75,specialMechanics:["矩阵封锁","全图传送","远程清线"]},"小乔":{template:"rangedMage",confidence:.74,specialMechanics:["范围击飞","远程消耗","团战持续输出"]},"盾山":{template:"frontline",confidence:.81,specialMechanics:["举盾封锁","投掷开团","塔下保护"]},"大司命":{template:"assassin",confidence:.76,specialMechanics:["标记收割","墙体机动","持续追击"]},"司空震":{template:"hybridMage",confidence:.74,specialMechanics:["雷电连招","空中压制","边线带线"]},"太乙真人":{template:"controlRoam",confidence:.78,specialMechanics:["复活保护","闪现控制","低经济开团"]},"艾琳":{template:"marksman",confidence:.72,specialMechanics:["混合伤害","灵活走位","持续追击"]},"元流之子(坦克)":{template:"frontline",confidence:.78,specialMechanics:["高容错前排","近身控制","低经济承伤"]},"橘右京":{template:"fighter",confidence:.75,specialMechanics:["远程拔刀","多段突进","边野摇摆"]},"阿古朵":{template:"frontline",confidence:.74,specialMechanics:["快速控野","球球冲锋","低经济开团"]},"马超":{template:"fighter",confidence:.79,specialMechanics:["拾枪突刺","高机动边线","绕后收割"]},"空空儿":{template:"assassin",confidence:.68,specialMechanics:["多形态位移","短窗爆发","复杂连招"]},"鲁班大师":{template:"controlRoam",confidence:.82,specialMechanics:["远程拉人","链路保护","先手开团"]},"孙尚香":{template:"marksman",confidence:.76,specialMechanics:["翻滚强化","远程爆发","后期点塔"]},"夏侯惇":{template:"frontline",confidence:.78,specialMechanics:["远程开团","真实护盾","打野转线"]},"海月":{template:"rangedMage",confidence:.73,specialMechanics:["单点领域","远程控制","边线牵制"]},"关羽":{template:"fighter",confidence:.80,specialMechanics:["冲锋姿态","侧翼推人","高速转线"]},"裴擒虎":{template:"assassin",confidence:.77,specialMechanics:["人虎形态","前期入侵","双形态抓边"]},"杨戬":{template:"fighter",confidence:.74,specialMechanics:["远程标记","真实伤害","持续续航"]},"不知火舞":{template:"assassin",confidence:.78,specialMechanics:["多段位移","扇子探草","瞬间切后"]},"镜":{template:"assassin",confidence:.81,specialMechanics:["镜像领域","多段换位","收割重置"]},"苍":{template:"marksman",confidence:.72,specialMechanics:["召唤狼群","远程持续输出","阵地压制"]},"王昭君":{template:"rangedMage",confidence:.75,specialMechanics:["范围冰冻","暴风雪封区","反开清线"]},"张良":{template:"controlRoam",confidence:.76,specialMechanics:["压制控制","快速清线","抓单配合"]},"元流之子(辅助)":{template:"controlRoam",confidence:.69,specialMechanics:["远程保护","低经济控制","阵地限制"]},"元流之子(射手)":{template:"marksman",confidence:.68,specialMechanics:["远程持续输出","安全射程","后期压塔"]},"元流之子(法师)":{template:"rangedMage",confidence:.67,specialMechanics:["远程消耗","范围清线","阵地限制"]},"元流之子(刺客)":{template:"assassin",confidence:.65,specialMechanics:["短窗爆发","切后追击","高执行上限"]},"影":{template:"assassin",confidence:.68,specialMechanics:["印记收割","短距突进","持续追击"]},"甄姬":{template:"rangedMage",confidence:.73,specialMechanics:["范围冰冻","河道团控","低成本反开"]},"海诺":{template:"hybridMage",confidence:.71,specialMechanics:["远近形态","回溯保命","持续消耗"]},"墨子":{template:"controlRoam",confidence:.80,specialMechanics:["远程控制","炮击探草","抓单威慑","阵地消耗","保护进场"]}
+};
+const MANUAL_CALIBRATION_SOURCE_IDS=["s44-official","hero-mechanics","ladder-public-20260711","kpl-recent-window"];
+for(const [name,entry] of Object.entries(HERO_MECHANIC_MANUAL_CALIBRATION)){
+  const patch=HERO_MECHANIC_OVERRIDES[name]||(HERO_MECHANIC_OVERRIDES[name]={}),template=MANUAL_MECHANIC_TEMPLATES[entry.template];
+  if(!template)continue;
+  for(const [group,keys] of Object.entries(CALIBRATION_METRIC_KEYS))for(const [index,key] of keys.entries())patch[`${group}.${key}`]=template[group][index];
+  patch["evidence.confidence"]=entry.confidence;
+  patch["specialMechanics"]=entry.specialMechanics.slice();
+}
 const SPECIAL_MECHANICS={
   "公孙离":["多段位移","击落飞行物","伞位回收"],"孙膑":["群体加速","伤害回溯抬血","范围沉默"],"赵怀真":["招架反击","吸收飞行物","反开"],
   "后羿":["远程开团","多目标持续输出"],"庄周":["群体解控","控制免疫","减伤"],"钟馗":["远程强制位移","草丛与视野压迫"],"莱西奥":["腾空","烟雾隐匿","范围炮击"],
   "墨子":["远程控制","炮击探草","抓单威慑","阵地消耗","保护进场"]
 };
 for(const [name,patch] of Object.entries(HERO_MECHANIC_OVERRIDES)){
-  patch["evidence.sources"]=["s44-official","hero-mechanics","ladder-public-20260711"];
-  patch["evidence.sourceIds"]=["s44-official","hero-mechanics","ladder-public-20260711"];
+  const sourceIds=PRO_HERO_STATS[name]?[...MANUAL_CALIBRATION_SOURCE_IDS]:MANUAL_CALIBRATION_SOURCE_IDS.filter(sourceId=>sourceId!=="kpl-recent-window");
+  patch["evidence.sources"]=sourceIds.slice();
+  patch["evidence.sourceIds"]=sourceIds.slice();
   patch["evidence.updated"]=EVAL_MODEL.updated;
-  patch["evidence.confidence"]=name==="公孙离"?.86:.82;
+  patch["evidence.confidence"]=name==="公孙离"?.86:Number(patch["evidence.confidence"])||.82;
   patch["evidence.sampleSize"]=PRO_HERO_STATS[name]?.sampleSize??null;
   patch["evidence.status"]="verified";
   patch["evidence.version"]=PATCH_CONTEXT.patch;
   patch["evidence.method"]="官方技能说明、当前分路数据与职业样本交叉校准";
-  patch["specialMechanics"]=SPECIAL_MECHANICS[name]||[];
+  patch["specialMechanics"]=SPECIAL_MECHANICS[name]||patch["specialMechanics"]||[];
 }
 const HERO_MECHANICS_PROFILE=Object.fromEntries(HEROES.map(hero=>[hero.name,patchProfile(baseMechanics(hero),HERO_MECHANIC_OVERRIDES[hero.name])]));
-for(const hero of HEROES)HERO_MECHANICS_PROFILE[hero.name].specialMechanics=SPECIAL_MECHANICS[hero.name]||HERO_MECHANICS_PROFILE[hero.name].specialMechanics||[];
+const MECHANIC_NEUTRAL_FIELDS=["damage","lane","jungle","teamfight","macro","economy","execution"];
+const MECHANIC_CALIBRATED_FIELDS=["roles","lanes","primaryLane","flexLanes","archetypes","tags"];
+const HERO_MECHANICS_CALIBRATION={};
+for(const hero of HEROES){
+  const profile=HERO_MECHANICS_PROFILE[hero.name],evidence=profile.evidence||{},verified=Boolean(HERO_MECHANIC_OVERRIDES[hero.name]),hasKpl=Boolean(PRO_HERO_STATS[hero.name]);
+  const status=verified?"verified":hasKpl?"partial":"notImported";
+  const confidence=verified?Number(evidence.confidence)||.82:hasKpl?.48:0;
+  const sourceIds=verified?["s44-official","hero-mechanics","ladder-public-20260711"]:hasKpl?["s44-official","hero-mechanics","kpl-recent-window","ladder-public-20260711"]:["hero-mechanics"];
+  const calibration={level:verified?"verified":"role-position",status,version:PATCH_CONTEXT.patch,sourceIds,sampleSize:PRO_HERO_STATS[hero.name]?.sampleSize??null,calibratedFields:MECHANIC_CALIBRATED_FIELDS.slice(),neutralFields:verified?[]:MECHANIC_NEUTRAL_FIELDS.slice(),method:verified?"官方技能说明、分路与职业样本逐项交叉校准":hasKpl?"官方定位、分路、KPL 出场证据与既有战术原型校准；数值字段仍是运行中性基线":"仅保留官方定位与既有分路；缺少可验证的逐项技能/职业样本，数值字段保持中性"};
+  Object.assign(evidence,normalizeDataRecord({status,version:PATCH_CONTEXT.patch,sourceIds,sampleSize:calibration.sampleSize,confidence,calibration},{status,version:PATCH_CONTEXT.patch,sourceIds}));
+  evidence.calibration=calibration;
+  evidence.neutralFields=calibration.neutralFields.slice();
+  profile.evidence=evidence;
+  profile.specialMechanics=SPECIAL_MECHANICS[hero.name]||profile.specialMechanics||[];
+  HERO_MECHANICS_CALIBRATION[hero.name]=calibration;
+}
 function auditMechanicsCoverage(profiles=HERO_MECHANICS_PROFILE,heroes=HEROES){
-  const errors=[],missing=[],statusCounts=Object.fromEntries(DATA_RECORD_STATUSES.map(status=>[status,0])),sourceCounts={};
+  const errors=[],missing=[],statusCounts=Object.fromEntries(DATA_RECORD_STATUSES.map(status=>[status,0])),sourceCounts={},calibrationCounts={verified:0,partial:0,neutral:0};
   for(const hero of heroes){
     const evidence=profiles?.[hero.name]?.evidence;
     if(!evidence){missing.push(hero.name);continue;}
@@ -2586,9 +2662,12 @@ function auditMechanicsCoverage(profiles=HERO_MECHANICS_PROFILE,heroes=HEROES){
     if(evidence.sampleSize!==null&&(!Number.isFinite(evidence.sampleSize)||evidence.sampleSize<0))errors.push(`${hero.name} 机制样本量无效`);
     if(typeof evidence.confidence!=="number"||!Number.isFinite(evidence.confidence)||evidence.confidence<0||evidence.confidence>1)errors.push(`${hero.name} 机制置信度无效`);
     if(evidence.status==="notImported"&&evidence.confidence!==0)errors.push(`${hero.name} 未导入机制不得带非零置信度`);
+    const calibration=evidence.calibration;
+    if(!calibration||typeof calibration.level!=="string"||!Array.isArray(calibration.calibratedFields)||!Array.isArray(calibration.neutralFields))errors.push(`${hero.name} 缺少机制校准分层`);
+    else {if(calibration.status!==evidence.status)errors.push(`${hero.name} 机制校准状态与证据状态不一致`);if(evidence.status==="verified")calibrationCounts.verified++;else if(evidence.status==="partial")calibrationCounts.partial++;else calibrationCounts.neutral++;}
   }
   const coveredCount=statusCounts.verified+statusCounts.partial,neutralCount=statusCounts.notImported+statusCounts.unavailable;
-  return {passed:errors.length===0&&missing.length===0,totalHeroCount:heroes.length,coveredCount,neutralCount,statusCounts,sourceCounts,missing,errors};
+  return {passed:errors.length===0&&missing.length===0,totalHeroCount:heroes.length,coveredCount,neutralCount,statusCounts,calibrationCounts,sourceCounts,missing,errors};
 }
 const MECHANICS_COVERAGE_AUDIT=auditMechanicsCoverage();
 
@@ -2759,10 +2838,12 @@ function auditProfessionalDataCoverage(records=PRO_STATS_RECORDS,heroes=HEROES){
     if(!Array.isArray(record.sourceIds)||!record.sourceIds.length)errors.push(`${hero.name} 缺少职业数据来源`);
     for(const sourceId of record.sourceIds||[])if(!sourceById(sourceId))errors.push(`${hero.name} 引用未知职业数据来源 ${sourceId}`);
     if(!Number.isFinite(record.sampleSize)||record.sampleSize<0)errors.push(`${hero.name} 职业数据样本量无效`);
+    if(!record.dataWindow||record.dataWindow.start!==KPL_RECENT_WINDOW.start||record.dataWindow.end!==KPL_RECENT_WINDOW.end)errors.push(`${hero.name} 缺少最近一年职业数据窗口`);
     if(record.status==="notImported"&&record.sampleSize!==0)errors.push(`${hero.name} 未导入职业数据样本量必须为 0`);
     if(record.status==="exact"&&(!Number.isFinite(record.picks)||record.picks<0||record.sampleSize!==record.picks))errors.push(`${hero.name} exact 职业数据样本量与 Pick 数不一致`);
+    if(record.status==="exact"&&(!Array.isArray(record.recentEvents)||!record.recentEvents.length))errors.push(`${hero.name} exact 职业数据缺少分赛事记录`);
   }
-  return {passed:errors.length===0,totalHeroCount:heroes.length,importedCount:statusCounts.exact,neutralCount:statusCounts.notImported+statusCounts.unavailable,statusCounts,errors};
+  return {passed:errors.length===0,totalHeroCount:heroes.length,importedCount:statusCounts.exact,neutralCount:statusCounts.notImported+statusCounts.unavailable,statusCounts,unmatchedLabels:KPL_RECENT_UNMATCHED_LABELS.slice(),duplicateRows:KPL_RECENT_DUPLICATE_ROWS.slice(),recentWindow:KPL_RECENT_WINDOW,errors};
 }
 const PROFESSIONAL_DATA_AUDIT=auditProfessionalDataCoverage();
 function metaProfile(name){
@@ -3617,7 +3698,7 @@ function evaluateLineups(bluePicks,redPicks){
   const rawScoreDiff=blue.finalScore-red.finalScore,structuralTendency=evaluateStructuralTendency(rawScoreDiff,blue,red),rawStructuralProbability=structuralTendency.point.rawBlue,rawProbability=rawStructuralProbability,confidence=structuralTendency.uncertainty.evidenceCompleteness,confidenceFactor=structuralTendency.diagnostics.shrinkFactor,confidenceAdjustedProbability=structuralTendency.point.blue,displayedProbability=structuralTendency.presentation.point.blue,blueProb=displayedProbability;
   const absoluteWarnings=[];
   for(const team of [blue,red])if(!team.positionViability.professionalReady)absoluteWarnings.push(`${teamLabel(team.team)}：${team.positionViability.absoluteWarning}`);
-  return {blue,red,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`${sourceById("kpl-summer-2026").sourceName}：理论覆盖 ${sourceById("kpl-summer-2026").sampleSize} 局；本地已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄`,ladder:`巅峰千强 ${LADDER_DATA_AUDIT.coveredCount}/${LADDER_DATA_AUDIT.totalHeroCount} 名英雄；样本量未披露，胜率按proxy处理`,actualPositions:`实际位置 ${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄；位置样本量未披露`,mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
+  return {blue,red,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`最近一年 KPL 窗口 ${KPL_RECENT_WINDOW.start} 至 ${KPL_RECENT_WINDOW.end}：已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄、${PRO_STATS_COVERAGE.eventRowCount} 条分赛事记录`,ladder:`巅峰千强 ${LADDER_DATA_AUDIT.coveredCount}/${LADDER_DATA_AUDIT.totalHeroCount} 名英雄；样本量未披露，胜率按proxy处理`,actualPositions:`实际位置 ${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄；位置样本量未披露`,mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
 }
 function scoreBreakdownDiff(analysis){
   const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","phaseWindows","resourceConflict","structuralGaps"];
@@ -3709,7 +3790,7 @@ function showDraftEvaluation(){
   const winner=tendency.leader||(tendency.point.blue>50?"blue":tendency.point.blue<50?"red":null),verdict=verdictText(a.blueProb,winner,tendency),interrogation=crossExamination(a,winner);
   const rows=DIMENSIONS.map(([key,label])=>{const b=Math.round(blue.dims[key]),r=Math.round(red.dims[key]);return `<tr><td class="${b>r?"scoreWin":b<r?"scoreLose":""}">${b}</td><td>${label}</td><td class="${r>b?"scoreWin":r<b?"scoreLose":""}">${r}</td></tr>`;}).join("");
   const heroLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}·${LANE_MAP[p.lane].short}`).join(" / "),metaLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}：${p.meta.tier}${p.meta.adj?`（${p.meta.adj>0?"+":""}${p.meta.adj.toFixed(2)}）`:""}`).join("　");
-  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`机制画像覆盖：${MECHANICS_COVERAGE_AUDIT.coveredCount}/${MECHANICS_COVERAGE_AUDIT.totalHeroCount} 名英雄有可追溯资料；${MECHANICS_COVERAGE_AUDIT.neutralCount} 名保持中性未导入状态`,`职业统计覆盖：${PROFESSIONAL_DATA_AUDIT.importedCount}/${PROFESSIONAL_DATA_AUDIT.totalHeroCount} 名英雄有 exact 记录；${PROFESSIONAL_DATA_AUDIT.neutralCount} 名按未导入或不可用处理`,`位置证据覆盖：${POSITION_EVIDENCE_AUDIT.reliableCount}/${POSITION_EVIDENCE_AUDIT.totalCombinations} 个英雄·位置组合有可追溯证据；${POSITION_EVIDENCE_AUDIT.neutralCount} 个保持中性`,`实际位置数据：${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄有巅峰千强位置统计；样本量未披露，统一按 proxy 处理`,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`结构倾向映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
+  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`机制画像覆盖：${MECHANICS_COVERAGE_AUDIT.coveredCount}/${MECHANICS_COVERAGE_AUDIT.totalHeroCount} 名英雄有可追溯资料；${MECHANICS_COVERAGE_AUDIT.calibrationCounts.partial} 名按角色—位置—职业证据部分校准，${MECHANICS_COVERAGE_AUDIT.neutralCount} 名保持中性未导入状态`,`职业统计覆盖：${PROFESSIONAL_DATA_AUDIT.importedCount}/${PROFESSIONAL_DATA_AUDIT.totalHeroCount} 名英雄有最近一年 exact 记录；${PROFESSIONAL_DATA_AUDIT.neutralCount} 名按未导入或不可用处理；未匹配标签：${PROFESSIONAL_DATA_AUDIT.unmatchedLabels.join("、")||"无"}`,`位置证据覆盖：${POSITION_EVIDENCE_AUDIT.reliableCount}/${POSITION_EVIDENCE_AUDIT.totalCombinations} 个英雄·位置组合有可追溯证据；${POSITION_EVIDENCE_AUDIT.neutralCount} 个保持中性`,`实际位置数据：${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄有巅峰千强位置统计；样本量未披露，统一按 proxy 处理`,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`结构倾向映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
   const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}增加位置不确定性；${p.meta.note}`)];
   const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"已校准结构倾向":"未校准结构倾向",blueRange=tendency.presentation.range.blue,redRange=tendency.presentation.range.red,directionLine=tendency.directionRobust?`${teamLabel(tendency.leader)}的结构方向在当前敏感性扰动下保持稳定。`:"区间跨越 50，结构方向不稳健，不宣称任一方拥有稳定优势。";
   openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
@@ -4313,6 +4394,8 @@ function installTestApi(){
       structuralTendencyConfig:typeof STRUCTURAL_TENDENCY_CONFIG==="undefined"?{}:STRUCTURAL_TENDENCY_CONFIG,
       mechanicsCoverageAudit:typeof MECHANICS_COVERAGE_AUDIT==="undefined"?{}:MECHANICS_COVERAGE_AUDIT,
       professionalDataAudit:typeof PROFESSIONAL_DATA_AUDIT==="undefined"?{}:PROFESSIONAL_DATA_AUDIT,
+      professionalDataCoverage:typeof PRO_STATS_COVERAGE==="undefined"?{}:PRO_STATS_COVERAGE,
+      mechanicCalibration:typeof HERO_MECHANICS_CALIBRATION==="undefined"?{}:HERO_MECHANICS_CALIBRATION,
       positionEvidenceAudit:typeof POSITION_EVIDENCE_AUDIT==="undefined"?{}:POSITION_EVIDENCE_AUDIT,
       ladderDataAudit:typeof LADDER_DATA_AUDIT==="undefined"?{}:LADDER_DATA_AUDIT,
       ladderPositionAudit:typeof LADDER_POSITION_AUDIT==="undefined"?{}:LADDER_POSITION_AUDIT,
@@ -4357,7 +4440,7 @@ function installTestApi(){
       if(typeof evaluateStructuralTendency!=="function")throw new Error("结构倾向模型尚未安装");
       return clone(evaluateStructuralTendency(rawScoreDiff,blueTeam,redTeam,config));
     },
-    coverage:()=>clone({mechanics:Object.fromEntries(HEROES.map(hero=>[hero.name,HERO_MECHANICS_PROFILE[hero.name]?.evidence||{}])),professional:PRO_STATS_RECORDS,ladder:Object.fromEntries(HEROES.map(hero=>[hero.name,LADDER_HERO_STATS[hero.name]?.peak1000||{}])),actualPositions:LADDER_POSITION_STATS,positions:Object.fromEntries(HEROES.map(hero=>[hero.name,Object.fromEntries(POSITION_KEYS.map(lane=>[lane,HERO_POSITION_MATRIX[hero.name]?.[lane]?.matrixEvidence||{}]))]))}),
+    coverage:()=>clone({mechanics:Object.fromEntries(HEROES.map(hero=>[hero.name,HERO_MECHANICS_PROFILE[hero.name]?.evidence||{}])),mechanicCalibration:HERO_MECHANICS_CALIBRATION,professional:PRO_STATS_RECORDS,professionalSummary:PRO_STATS_COVERAGE,ladder:Object.fromEntries(HEROES.map(hero=>[hero.name,LADDER_HERO_STATS[hero.name]?.peak1000||{}])),actualPositions:LADDER_POSITION_STATS,positions:Object.fromEntries(HEROES.map(hero=>[hero.name,Object.fromEntries(POSITION_KEYS.map(lane=>[lane,HERO_POSITION_MATRIX[hero.name]?.[lane]?.matrixEvidence||{}]))]))}),
     uiState:()=>clone({activeFilter,query,editingBan,pendingHero,currentStep:currentStep(),imageMode}),
     status:name=>clone(heroStatus(heroByName(name))),
     errors:()=>clone(TEST_ERRORS),

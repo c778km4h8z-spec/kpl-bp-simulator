@@ -13,7 +13,9 @@
     "test:evaluation": "KPL_TEST_SUITE=evaluation,legacy node --test tests/regression.test.mjs",
     "test:ownership": "KPL_TEST_SUITE=ownership,evaluation,legacy node --test tests/regression.test.mjs",
     "test:phase": "KPL_TEST_SUITE=phase,evaluation,ownership,legacy node --test tests/regression.test.mjs",
-    "test:probability": "KPL_TEST_SUITE=probability,evaluation,phase,ownership,legacy node --test tests/regression.test.mjs"
+    "test:probability": "KPL_TEST_SUITE=probability,evaluation,phase,ownership,legacy node --test tests/regression.test.mjs",
+    "data:pro:check": "node scripts/import-pro-stats.mjs --check",
+    "data:pro:sync": "node scripts/import-pro-stats.mjs --sync"
   },
   "engines": {
     "node": ">=20"

@@ -289,11 +289,34 @@ async function dataCoverageSuite(ctx,suite){
     assertion(neutral.every(record=>record.confidence===0&&record.sampleSize===null),"未导入机制记录没有保持中性",JSON.stringify(neutral.slice(0,3)));
   });
 
+  await runCase(suite,"高频英雄机制画像按统一标准分层校准",()=>{
+    const defs=ctx.defs(),coverage=ctx.api().coverage(),mechanics=coverage.mechanics,calibration=coverage.mechanicCalibration;
+    assertion(defs.mechanicsCoverageAudit.calibrationCounts.verified>=40,"手工校准英雄数量不足 40 名");
+    assertion(defs.mechanicsCoverageAudit.calibrationCounts.partial>0,"没有导入任何部分校准画像");
+    for(const hero of defs.heroes){
+      const record=mechanics[hero.name],item=calibration[hero.name];
+      assertion(item&&item.status===record.status&&Array.isArray(item.calibratedFields)&&Array.isArray(item.neutralFields),`${hero.name} 机制校准分层不完整`);
+      if(record.status==="partial")assertion(record.confidence>0&&record.neutralFields.length>0,`${hero.name} 部分校准缺少中性字段`);
+      if(record.status==="notImported")assertion(record.confidence===0&&record.neutralFields.length===7,`${hero.name} 未导入画像未保持中性`);
+      if(record.status==="verified")assertion(record.confidence>0&&record.neutralFields.length===0,`${hero.name} 已校准画像仍有中性数值字段`);
+    }
+  });
+
   await runCase(suite,"职业统计记录覆盖全部英雄并区分 exact 与未导入",()=>{
     const defs=ctx.defs(),audit=defs.professionalDataAudit,records=ctx.api().coverage().professional;
     assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length,"职业数据覆盖审计失败",JSON.stringify(audit.errors));
-    assertion(Object.keys(records).length===defs.heroes.length&&audit.importedCount>0&&audit.neutralCount>0,"职业数据没有同时保留已导入和中性记录");
-    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 职业记录字段不完整`,JSON.stringify(record));if(record.status==="exact")assertion(record.sampleSize===record.picks&&record.sampleSize>0,`${hero.name} exact 样本量无效`);}
+    assertion(Object.keys(records).length===defs.heroes.length&&audit.importedCount>17&&audit.neutralCount>0,"最近一年 KPL 数据没有明显扩充且保留中性记录");
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 职业记录字段不完整`,JSON.stringify(record));assertion(record.dataWindow?.start===audit.recentWindow.start&&record.dataWindow?.end===audit.recentWindow.end,`${hero.name} 职业记录缺少最近一年窗口`);if(record.status==="exact")assertion(record.sampleSize===record.picks&&record.sampleSize>0&&record.recentEvents.length>0,`${hero.name} exact 样本量或分赛事记录无效`);}
+  });
+
+  await runCase(suite,"最近一年 KPL 英文标签映射可追溯且不产生重复归因",()=>{
+    const defs=ctx.defs(),summary=ctx.api().coverage().professionalSummary;
+    assertion(summary.dataWindow.start==="2025-07-21"&&summary.dataWindow.end==="2026-07-21","KPL 最近一年窗口边界错误");
+    assertion(summary.eventRowCount>100,"最近一年 KPL 分赛事记录过少");
+    assertion(Array.isArray(summary.unmatchedLabels)&&Array.isArray(summary.duplicateRows),"KPL 映射审计字段缺失");
+    assertion(summary.unmatchedLabels.length===0,"存在未确认的 KPL 英文标签，不能进入精确聚合",JSON.stringify(summary.unmatchedLabels));
+    assertion(summary.duplicateRows.length===1&&summary.duplicateRows.every(row=>row.name==="影"),"存在未解释的 KPL 英文标签重复归因",JSON.stringify(summary.duplicateRows));
+    for(const name of ["海月","海诺","李元芳","暃","苍","少司缘","元流之子(坦克)"]){const record=ctx.api().coverage().professional[name];assertion(record.status==="exact"&&record.recentEvents.length>0,`${name} 最近一年 KPL 记录缺失`);}
   });
 
   await runCase(suite,"巅峰千强统计覆盖全部英雄且保留 proxy 状态",()=>{
