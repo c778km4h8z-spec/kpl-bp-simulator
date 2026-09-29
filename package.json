@@ -15,9 +15,16 @@
     "test:phase": "KPL_TEST_SUITE=phase,evaluation,ownership,legacy node --test tests/regression.test.mjs",
     "test:probability": "KPL_TEST_SUITE=probability,evaluation,phase,ownership,legacy node --test tests/regression.test.mjs",
     "data:pro:check": "node scripts/import-pro-stats.mjs --check",
-    "data:pro:sync": "node scripts/import-pro-stats.mjs --sync"
+    "data:pro:sync": "node scripts/import-pro-stats.mjs --sync",
+    "build": "node scripts/build-static.ts",
+    "deploy": "wrangler deploy",
+    "deploy:check": "npm run build && wrangler deploy --dry-run"
   },
   "engines": {
-    "node": ">=20"
-  }
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.143.0"
+  },
+  "type": "module"
 }

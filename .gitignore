@@ -4,3 +4,8 @@ node_modules/
 kpl-bp-netlify-deploy/
 kpl-bp-netlify-deploy.zip
 test-results/
+
+dist/
+.wrangler/
+.env*
+.dev.vars*
