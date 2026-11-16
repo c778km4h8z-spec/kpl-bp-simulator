@@ -31,7 +31,7 @@
 | A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 已完成 |
 | A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 已完成 |
 | B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 已完成 |
-| B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 待认领 |
+| B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 已完成 |
 | D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 待认领 |
 | D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 待认领 |
 | C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 待认领 |
@@ -229,7 +229,15 @@
 - `npm run dev` 下用两个浏览器窗口实测：换边之后，双方的英雄池限制正确。在实施记录里写明实测步骤。
 - 跑 `npm run test:room`、`npm run test:parity`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+席位改为 A/B。创建房间时选「G1 执蓝 / 执红」，创建者坐 A，这个选择只决定 G1 谁执蓝。操作权按当前局 `sides` 把步骤颜色换算成队伍。新增 `set-winner`（双方可提交，后写覆盖）和 `choose-side`（只有本局败方能在进入下一局前选边）。败方不选时，下一局沿用当前边。`next-game` 在房间里要求本局已有胜负，并且系列赛没结束；已到最后一局仍返回 `series-complete`，未完成的局仍返回 `game-not-complete`。每次成功提交前用 `validateState` 检查，不通过就拒绝且不改状态、不消耗 `actionId`。旧房间读取时把 `seats.blue/red` 迁成 A/B，状态交给 v4 迁移。徽标显示「你（A 队，本局执蓝）」。
+
+与计划的差异：胜负条件只加在房间的 `next-game`，没有放进共享 `nextGame`，单机仍可在未录胜负时强制进入下一局。选边记在下一局的 `sideChosen`，避免 `nextGame` 用当前边把它覆盖掉。
+
+实测：`npm run dev` 起在 `http://127.0.0.1:8787`。两个 headless Chrome 分别创建和加入房间 FCB8YF。G1 由 A 执蓝打完，A 记胜，败方 B 改下一局执蓝。换边后徽标分别是「你（A 队，本局执红）」和「你（B 队，本局执蓝）」。B 的选人回合里，A 在 G1 选过的妲己可以选；轮到 A 时，A 在 G1 选过的鲁班七号原因是「己方已用」。两边页面都没有脚本错误。
+
+测试：`npm run test:room` 16/16 通过，0 失败。`npm run test:parity` 浏览器 4/4 通过，0 失败。`npm test` 浏览器 134/134 通过，0 失败；Node 151/151 通过，0 失败。
 
 ---
 

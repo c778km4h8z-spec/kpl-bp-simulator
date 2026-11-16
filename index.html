@@ -1589,6 +1589,7 @@ function createGame(i){
     complete: false,
     winner: null,
     sides: {blue:"A", red:"B"},
+    sideChosen: false,
     blue: {bans:Array(5).fill(null), picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     red: {bans:Array(5).fill(null), picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     history: []
@@ -1631,11 +1632,12 @@ function normalizeState(raw){
     const fallback = createGame(i);
     const game = oldGames[i] && typeof oldGames[i] === "object" ? oldGames[i] : fallback;
     game.mode = i===6 ? "peak" : "normal";
-    if(oldVersion<4){ game.sides={blue:"A",red:"B"}; game.winner=null; }
+    if(oldVersion<4){ game.sides={blue:"A",red:"B"}; game.winner=null; game.sideChosen=false; }
     else{
       const sides=game.sides;
       game.sides=sides&&sides.blue!==sides.red&&(sides.blue==="A"||sides.blue==="B")&&(sides.red==="A"||sides.red==="B")?{blue:sides.blue,red:sides.red}:{blue:"A",red:"B"};
       if(game.winner!=="A"&&game.winner!=="B") game.winner=null;
+      game.sideChosen=Boolean(game.sideChosen);
     }
     // v1 把完整快照递归塞进 history，连续操作后体积会指数膨胀并撑爆 localStorage。
     // 升级时只保留用于界面展示的文字记录。
@@ -2022,7 +2024,7 @@ function teamPicksLocked(team, g=currentGame()){
   return g[team].picks.length===5 && g[team].picks.every(p=>p?.hero);
 }
 function openLaneAssignment(team, pickIndex){
-  if(online && team!==online.seat) return toast(online.seat==="spectator"?"观战者不能分配位置。":"只能为本队分配位置。");
+  if(online && team!==onlineMyColor()) return toast(online.seat==="spectator"?"观战者不能分配位置。":"只能为本队分配位置。");
   const g=currentGame();
   if(!teamPicksLocked(team,g)) return toast("请先选满本队五名英雄，再分配位置。");
   const pick=g[team].picks[pickIndex];
@@ -2052,7 +2054,7 @@ function setPickLane(team,pickIndex,lane){
   const g=currentGame();
   if(!teamPicksLocked(team,g) || !LANE_MAP[lane]) return false;
   if(online){
-    if(team!==online.seat) return false;
+    if(team!==onlineMyColor()) return false;
     return onlineSend({type:"lane",team,pickIndex,lane,actionId:onlineActionId()});
   }
   const pick=g[team].picks[pickIndex];
@@ -2071,7 +2073,7 @@ function clearPickLane(team,pickIndex){
   const pick=g[team].picks[pickIndex];
   if(!pick?.hero || !pick.lane) return false;
   if(online){
-    if(team!==online.seat) return false;
+    if(team!==onlineMyColor()) return false;
     return onlineSend({type:"lane",team,pickIndex,lane:null,actionId:onlineActionId()});
   }
   pushUndo();
@@ -2123,6 +2125,9 @@ function nextGame(){
     if(!onlineIsPlayer()) return toast("观战者不能切换对局。");
     if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
     if(!g.complete) return toast("联机对局需要完成本局 BP 后才能进入下一局。");
+    if(g.winner!=="A"&&g.winner!=="B") return toast("请先录入本局胜负。");
+    const loser=g.winner==="A"?"B":"A";
+    if(online.seat===loser) return openOnlineSideChoice();
     onlineSend({type:"next-game",version:online.room.version,actionId:onlineActionId()});
     return;
   }
@@ -2130,6 +2135,21 @@ function nextGame(){
   const block=seriesEntryBlock(state.gameIndex+1);
   if(block) return toast(block.message);
   openNextGameDialog();
+}
+function openOnlineSideChoice(){
+  const g=currentGame();
+  const mine=g.sides.blue===online.seat?"blue":"red";
+  const other=mine==="blue"?"red":"blue";
+  openModal(`<h2>选择下一局的边</h2>
+    <p>你是本局败方。可以沿用现在的边，或改到另一边。换边提交后，再进入下一局。</p>
+    <div class="modalActions">
+      <button id="keepSide">继续执${mine==="blue"?"蓝":"红"}并进入</button>
+      <button id="swapSide" class="primary">改执${other==="blue"?"蓝":"红"}</button>
+      <button id="closeModal">取消</button>
+    </div>`);
+  $("#keepSide").onclick=()=>{ closeModal(); onlineSend({type:"next-game",version:online.room.version,actionId:onlineActionId()}); };
+  $("#swapSide").onclick=()=>{ closeModal(); onlineSend({type:"choose-side",side:other,version:online.room.version,actionId:onlineActionId()}); toast("已提交换边，请再进入下一局。"); };
+  $("#closeModal").onclick=closeModal;
 }
 function openNextGameDialog(){
   const g=currentGame();
@@ -2167,6 +2187,7 @@ function goToNextGame(sides){
   const upcoming=state.games[state.gameIndex+1];
   const chosen=sides||currentGame().sides;
   upcoming.sides={blue:chosen.blue, red:chosen.red};
+  upcoming.sideChosen=false;
   state.gameIndex++;
   // 撤销只作用于当前局；进入新局后不允许旧快照把界面和数据跳回上一局。
   undoStack=[];
@@ -2211,6 +2232,10 @@ function setSeriesWinner(teamId){
   if(teamId!=="A"&&teamId!=="B") return;
   const g=currentGame();
   if(!g.complete) return toast("请先完成本局 BP。");
+  if(online){
+    if(!onlineIsPlayer()) return toast("观战者不能录入胜负。");
+    return onlineSend({type:"set-winner",gameIndex:state.gameIndex,winner:teamId,version:online.room.version,actionId:onlineActionId()});
+  }
   g.winner=teamId;
   save();render();
 }
@@ -2325,7 +2350,7 @@ function renderStep(){
     return;
   }
   if(g.complete){
-    const winnerButtons=online?"":`<button data-winner="A" class="${g.winner==="A"?"primary":""}">A 胜</button><button data-winner="B" class="${g.winner==="B"?"primary":""}">B 胜</button>`;
+    const winnerButtons=`<button data-winner="A" class="${g.winner==="A"?"primary":""}">A 胜</button><button data-winner="B" class="${g.winner==="B"?"primary":""}">B 胜</button>`;
     box.innerHTML = `<span class="pill">第 ${state.gameIndex+1} 局</span><span>BP 完成</span><span class="pill">${g.mode==="peak"?"巅峰对决":"全局BP"}</span>${winnerButtons}`;
     box.querySelectorAll("[data-winner]").forEach(button=>{
       button.onclick=()=>setSeriesWinner(button.dataset.winner);
@@ -2374,7 +2399,7 @@ function renderTeam(team, root){
         <div class="sideBadge">${isBlue?"蓝":"红"}</div>
         <div>
           <h2 class="teamTitle">${escapeText(teamLabel(team))}</h2>
-          <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}${online&&online.seat===team?`<span class="seatTag">你</span>`:""}${online&&online.room&&!online.room.seats?.[team]?" · 等待加入":online&&online.room?.seats?.[team]&&!online.room.seats[team].online?" · 离线":""}</p>
+          <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}${online&&onlineMyColor()===team?`<span class="seatTag">你</span>`:""}${(()=>{ const info=online?.room?.seats?.[seatPlaying(team)]; return online&&online.room&&!info?" · 等待加入":online&&info&&!info.online?" · 离线":""; })()}</p>
         </div>
       </div>
       <div class="teamTools">
@@ -2386,7 +2411,7 @@ function renderTeam(team, root){
     <div class="pickGrid">${Array.from({length:5},(_,i)=>pickSlot(team,i)).join("")}</div>
   `;
   root.querySelector("[data-edit]").onclick=()=>{
-    if(online && team!==online.seat) return toast("只能修改本队名称。");
+    if(online && seatPlaying(team)!==online.seat) return toast("只能修改本队名称。");
     openModal(`<h2>修改队伍名</h2>
       <p>输入新的队伍名称。</p>
       <input class="search" id="teamNameInput" maxlength="18" value="${escapeText(teamLabel(team))}" />
@@ -4754,12 +4779,22 @@ function onlineClientId(){
 }
 function onlineAvailable(){ return location.protocol==="http:" || location.protocol==="https:"; }
 function isOnline(){ return Boolean(online); }
-function onlineIsPlayer(){ return online && (online.seat==="blue" || online.seat==="red"); }
-function onlineBothSeated(){ return Boolean(online?.room?.seats?.blue && online?.room?.seats?.red); }
+function seatPlaying(color){
+  const id=currentGame()?.sides?.[color];
+  return id==="A"||id==="B"?id:null;
+}
+function onlineMyColor(){
+  if(!online||(online.seat!=="A"&&online.seat!=="B")) return null;
+  if(seatPlaying("blue")===online.seat) return "blue";
+  if(seatPlaying("red")===online.seat) return "red";
+  return null;
+}
+function onlineIsPlayer(){ return online && (online.seat==="A" || online.seat==="B"); }
+function onlineBothSeated(){ return Boolean(online?.room?.seats?.A && online?.room?.seats?.B); }
 function onlineCanAct(){
   if(!online) return true;
   const step=currentStep();
-  return Boolean(online.connected && onlineIsPlayer() && onlineBothSeated() && step && step.team===online.seat && !online.room?.pendingUndo);
+  return Boolean(online.connected && onlineIsPlayer() && onlineBothSeated() && step && step.team===onlineMyColor() && !online.room?.pendingUndo);
 }
 function onlineWaitReason(){
   if(!online) return "";
@@ -4769,7 +4804,7 @@ function onlineWaitReason(){
   if(online.room?.pendingUndo) return "撤销申请待回复";
   const step=currentStep();
   if(!step) return "本局 BP 已完成";
-  if(step.team!==online.seat) return `等待 ${teamLabel(step.team)} ${step.type==="ban"?"禁用":"选择"}`;
+  if(step.team!==onlineMyColor()) return `等待 ${teamLabel(step.team)} ${step.type==="ban"?"禁用":"选择"}`;
   return "";
 }
 function onlineInviteUrl(code=online?.code){
@@ -4838,7 +4873,7 @@ function onlineConnect({code,seat="auto",name,socketFactory}){
       online.seat=msg.seat;online.connected=true;
       if(!TEST_MODE) history.replaceState(null,"",onlineInviteUrl(code));
       render();
-      toast(msg.seat==="spectator"?`已进入房间 ${code}（观战）`:`已进入房间 ${code}，你是${msg.seat==="blue"?"蓝方":"红方"}`);
+      toast(msg.seat==="spectator"?`已进入房间 ${code}（观战）`:`已进入房间 ${code}，你是 ${msg.seat} 队`);
     }else if(msg.type==="state"){
       onlineApplyRoom(msg.room);
       if(msg.event) toast(msg.event);
@@ -4886,13 +4921,13 @@ function leaveOnline(showToast=true){
   if(showToast) toast("已离开房间，恢复单机进度。");
 }
 
-async function createOnlineRoom({turnSeconds,seat,name}){
+async function createOnlineRoom({turnSeconds,firstSide,name}){
   try{
-    const res=await fetch("/api/rooms",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({turnSeconds})});
+    const res=await fetch("/api/rooms",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({turnSeconds,firstSide})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok || !data.code) throw new Error(data.error||`HTTP ${res.status}`);
     closeModal();
-    onlineConnect({code:data.code,seat,name});
+    onlineConnect({code:data.code,seat:"A",name});
   }catch(e){
     toast("创建房间失败："+e.message);
   }
@@ -4914,7 +4949,7 @@ function openOnlinePanel(prefillCode=""){
     return;
   }
   const savedName=safeStorageGet(ONLINE_NAME_KEY)||"";
-  let turnSeconds=0,seat="blue";
+  let turnSeconds=0,firstSide="blue";
   openModal(`<h2>联机对战</h2>
     <p>和好友各控制一方完成 BO7 全局 BP。房间由服务器裁决回合与英雄可用性，撤销需要对方同意。</p>
     <label class="onlineName">你的队名
@@ -4924,8 +4959,8 @@ function openOnlinePanel(prefillCode=""){
       <section class="onlineCard">
         <h3>创建房间</h3>
         <p>创建后把邀请链接发给对手。</p>
-        <label>我方执
-          <div class="segmented" id="seatPick"><button data-seat="blue" class="on">蓝方</button><button data-seat="red">红方</button></div>
+        <label>G1 我方
+          <div class="segmented" id="seatPick"><button data-seat="blue" class="on">执蓝</button><button data-seat="red">执红</button></div>
         </label>
         <label>每步限时（超时：Ban 作废，Pick 随机）
           <div class="segmented" id="turnPick">${ONLINE_TURN_OPTIONS.map(o=>`<button data-sec="${o.value}" class="${o.value===0?"on":""}">${o.label}</button>`).join("")}</div>
@@ -4943,10 +4978,10 @@ function openOnlinePanel(prefillCode=""){
   const pick=(wrap,attr,set)=>wrap.querySelectorAll("button").forEach(b=>b.onclick=()=>{
     wrap.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));set(b.dataset[attr]);
   });
-  pick($("#seatPick"),"seat",v=>seat=v);
+  pick($("#seatPick"),"seat",v=>firstSide=v);
   pick($("#turnPick"),"sec",v=>turnSeconds=Number(v));
   const nameValue=()=>{ const v=$("#onlineName").value.trim().slice(0,18); if(v) safeStorageSet(ONLINE_NAME_KEY,v); return v; };
-  $("#createRoomBtn").onclick=()=>createOnlineRoom({turnSeconds,seat,name:nameValue()});
+  $("#createRoomBtn").onclick=()=>createOnlineRoom({turnSeconds,firstSide,name:nameValue()});
   $("#joinRoomBtn").onclick=()=>{
     const code=normalizeRoomCode($("#joinCode").value);
     if(code.length!==6) return toast("请输入 6 位房间号。");
@@ -4961,12 +4996,13 @@ function openRoomPanel(){
   const room=online.room;
   const seatLine=s=>{
     const info=room?.seats?.[s];
-    return `<li>${s==="blue"?"蓝方":"红方"}：${info?`${escapeText(info.name)}（${info.online?"在线":"离线"}）`:"空位"}${online.seat===s?" · 你":""}</li>`;
+    const color=currentGame().sides?.blue===s?"本局执蓝":currentGame().sides?.red===s?"本局执红":"";
+    return `<li>${s} 队${color?`（${color}）`:""}：${info?`${escapeText(info.name)}（${info.online?"在线":"离线"}）`:"空位"}${online.seat===s?" · 你":""}</li>`;
   };
   openModal(`<h2>房间 ${escapeText(online.code)}</h2>
     <p>${online.seat==="spectator"?"你正在观战。":"把链接发给对手，对方打开后自动入座。"}</p>
     <div class="inviteBox"><input class="search" id="inviteUrl" readonly value="${escapeText(onlineInviteUrl())}" /><button id="copyInvite" class="primary">复制链接</button></div>
-    <ul>${seatLine("blue")}${seatLine("red")}<li>观战：${room?.spectators||0} 人</li><li>每步限时：${room?.settings?.turnSeconds?room.settings.turnSeconds+" 秒":"不限时"}</li></ul>
+    <ul>${seatLine("A")}${seatLine("B")}<li>观战：${room?.spectators||0} 人</li><li>每步限时：${room?.settings?.turnSeconds?room.settings.turnSeconds+" 秒":"不限时"}</li></ul>
     <div class="modalActions"><button id="leaveRoom" class="danger">离开房间</button><button id="closeModal">关闭</button></div>`);
   $("#copyInvite").onclick=()=>copyText($("#inviteUrl").value,"邀请链接已复制。");
   $("#leaveRoom").onclick=()=>{ closeModal(); leaveOnline(); };
@@ -4991,10 +5027,13 @@ function renderOnline(){
   if(!online){ badge.hidden=true; badge.innerHTML=""; return; }
   const room=online.room,seat=s=>{
     const info=room?.seats?.[s];
-    return `<span class="seatChip ${s}"><i class="dot ${info?.online?"on":""}"></i>${info?escapeText(info.name):"空位"}${online.seat===s?"（你）":""}</span>`;
+    const color=currentGame().sides?.blue===s?"blue":currentGame().sides?.red===s?"red":"";
+    return `<span class="seatChip ${color}"><i class="dot ${info?.online?"on":""}"></i>${info?escapeText(info.name):"空位"}</span>`;
   };
+  const colorText=onlineMyColor()==="blue"?"蓝":onlineMyColor()==="red"?"红":"—";
+  const mine=online.seat==="spectator"?"观战中":`你（${online.seat} 队，本局执${colorText}）`;
   badge.hidden=false;
-  badge.innerHTML=`<span>房间</span><span class="roomCode">${escapeText(online.code)}</span>${seat("blue")}${seat("red")}${online.seat==="spectator"?`<span class="seatChip">观战</span>`:""}<button id="badgeInvite">邀请</button>`;
+  badge.innerHTML=`<span>房间</span><span class="roomCode">${escapeText(online.code)}</span>${seat("A")}${seat("B")}<span class="seatChip">${mine}</span><button id="badgeInvite">邀请</button>`;
   $("#badgeInvite").onclick=()=>copyText(onlineInviteUrl(),"邀请链接已复制。");
 }
 function startOnlineTimer(){

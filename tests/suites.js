@@ -1558,10 +1558,10 @@ async function onlineSuite(ctx,suite){
     return {sent,factory,push,get socket(){return socket;}};
   }
   const R=window.KPL_BP_RULES;
-  const room=(state,extra={})=>({code:"ABC234",version:extra.version??1,settings:{turnSeconds:0},seats:{blue:{name:"星辰",online:true},red:{name:"夜雨",online:true}},spectators:0,state,canUndo:true,pendingUndo:null,deadline:null,serverNow:Date.now(),...extra});
-  async function enter(seat="blue",roomState=R.createFreshState({blueName:"星辰",redName:"夜雨"}),extra={}){
+  const room=(state,extra={})=>({code:"ABC234",version:extra.version??1,settings:{turnSeconds:0},seats:{A:{name:"星辰",online:true},B:{name:"夜雨",online:true}},spectators:0,state,canUndo:true,pendingUndo:null,deadline:null,serverNow:Date.now(),...extra});
+  async function enter(seat="A",roomState=R.createFreshState({blueName:"星辰",redName:"夜雨"}),extra={}){
     const h=harness();
-    ctx.api().online.connect("ABC234",seat,seat==="blue"?"星辰":"夜雨",h.factory);
+    ctx.api().online.connect("ABC234",seat,seat==="A"?"星辰":"夜雨",h.factory);
     await wait(5);
     h.push({type:"welcome",seat});
     h.push({type:"state",room:room(roomState,extra)});
@@ -1570,9 +1570,9 @@ async function onlineSuite(ctx,suite){
   await runCase(suite,"进入房间：发送 join，状态以服务器为准，离开后恢复单机进度且不写本地存档",async()=>{
     ctx.reset();ctx.choose("廉颇");
     const localBefore=ctx.state(),storedBefore=ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1");
-    const h=await enter("blue");
+    const h=await enter("A");
     const join=h.sent[0];
-    assertion(join.type==="join"&&join.seat==="blue"&&/^[A-Za-z0-9_-]{8,64}$/.test(join.clientId),"join 消息不正确",JSON.stringify(join));
+    assertion(join.type==="join"&&join.seat==="A"&&/^[A-Za-z0-9_-]{8,64}$/.test(join.clientId),"join 消息不正确",JSON.stringify(join));
     assertion(ctx.state().games[0].blue.bans[0]===null,"联机状态没有覆盖本地状态");
     assertion(ctx.state().teams.A.name==="星辰","队名未同步");
     ctx.choose("小乔");
@@ -1583,11 +1583,11 @@ async function onlineSuite(ctx,suite){
   });
   await runCase(suite,"回合：不是自己的回合不能预选也不发送；轮到自己时发送带版本号的 act 且不本地改状态",async()=>{
     ctx.reset();
-    const h=await enter("red");
+    const h=await enter("B");
     ctx.selectAndConfirm("小乔");
     assertion(!h.sent.some(m=>m.type==="act"),"非本方回合发送了操作");
     ctx.api().online.leave();
-    const h2=await enter("blue");
+    const h2=await enter("A");
     ctx.selectAndConfirm("小乔");
     const act=h2.sent.find(m=>m.type==="act");
     assertion(act&&act.hero==="小乔"&&act.version===1&&act.actionId,"act 消息不正确",JSON.stringify(act));
@@ -1603,7 +1603,7 @@ async function onlineSuite(ctx,suite){
     ctx.selectAndConfirm("小乔");ctx.win().undo();ctx.win().nextGame();
     assertion(h.sent.length===1,"观战者发出了操作",JSON.stringify(h.sent));
     ctx.api().online.leave();
-    const h2=await enter("blue");
+    const h2=await enter("A");
     ctx.win().setGameIndex(3);
     assertion(ctx.state().gameIndex===0,"联机时可以跳局");
     ctx.win().nextGame();
@@ -1615,10 +1615,10 @@ async function onlineSuite(ctx,suite){
   });
   await runCase(suite,"撤销：发送申请；对方申请时弹出确认，拒绝发送 accept=false",async()=>{
     ctx.reset();
-    const h=await enter("blue");
+    const h=await enter("A");
     ctx.win().undo();
     assertion(h.sent.some(m=>m.type==="undo-request"),"没有发送撤销申请");
-    h.push({type:"state",room:room(R.createFreshState({blueName:"星辰",redName:"夜雨"}),{version:3,pendingUndo:{by:"red"}})});
+    h.push({type:"state",room:room(R.createFreshState({blueName:"星辰",redName:"夜雨"}),{version:3,pendingUndo:{by:"B"}})});
     const doc=ctx.win().document;
     assertion(doc.querySelector("#modal h2")?.textContent.includes("对方申请撤销"),"没有弹出撤销确认");
     doc.querySelector("#closeModal").click();
@@ -1630,7 +1630,8 @@ async function onlineSuite(ctx,suite){
     ctx.reset();
     let s=R.createFreshState({blueName:"星辰",redName:"夜雨"});
     while(R.currentStep(s)){const name=R.heroList().map(h=>h.name).find(n=>!R.heroStatus(s,n).disabled);s=R.applyHero(s,name).state;}
-    const h=await enter("red",s);
+    s.games[0].winner="B";
+    const h=await enter("B",s);
     assertion(ctx.win().setPickLane("blue",0,"top")===false,"可以给对方分路");
     ctx.win().setPickLane("red",0,"top");
     const lane=h.sent.find(m=>m.type==="lane");

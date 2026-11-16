@@ -39,6 +39,7 @@ function createGame(i){
     complete:false,
     winner:null,
     sides:{blue:"A",red:"B"},
+    sideChosen:false,
     blue:{bans:Array(5).fill(null),picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     red:{bans:Array(5).fill(null),picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     history:[]
@@ -228,7 +229,8 @@ function nextGame(state){
   const next=clone(state);
   const current=next.games[next.gameIndex];
   const upcoming=next.games[next.gameIndex+1];
-  upcoming.sides={blue:current.sides.blue,red:current.sides.red};
+  if(!upcoming.sideChosen) upcoming.sides={blue:current.sides.blue,red:current.sides.red};
+  upcoming.sideChosen=false;
   next.gameIndex++;
   return {ok:true,state:next};
 }
@@ -254,11 +256,12 @@ function normalizeState(raw){
     const fallback=createGame(i);
     const game=oldGames[i]&&typeof oldGames[i]==="object"?oldGames[i]:fallback;
     game.mode=i===GAME_COUNT-1?"peak":"normal";
-    if(migratedFrom<4){ game.sides={blue:"A",red:"B"}; game.winner=null; }
+    if(migratedFrom<4){ game.sides={blue:"A",red:"B"}; game.winner=null; game.sideChosen=false; }
     else{
       const sides=game.sides;
       game.sides=sides&&sides.blue!==sides.red&&(sides.blue==="A"||sides.blue==="B")&&(sides.red==="A"||sides.red==="B")?{blue:sides.blue,red:sides.red}:{blue:"A",red:"B"};
       if(game.winner!=="A"&&game.winner!=="B") game.winner=null;
+      game.sideChosen=Boolean(game.sideChosen);
     }
     game.history=(Array.isArray(game.history)?game.history:[])
       .map(item=>({text:String(item&&item.text||"")}))
