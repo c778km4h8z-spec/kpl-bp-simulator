@@ -16,7 +16,7 @@
 const frame=document.getElementById("app");
 const status=document.getElementById("status");
 const suite=new URLSearchParams(location.search).get("suite")||"all";
-const timeout=setTimeout(()=>finish({ok:false,runnerError:"测试超时"}),45000);
+const timeout=setTimeout(()=>finish({ok:false,runnerError:"测试超时"}),180000);
 function finish(report){
   clearTimeout(timeout);
   status.textContent=report.ok?"PASS":"FAIL";

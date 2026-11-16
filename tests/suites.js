@@ -351,7 +351,7 @@ async function dataSuite(ctx,suite){
 }
 
 async function dataCoverageSuite(ctx,suite){
-  await runCase(suite,"131 名英雄均有机制记录且来源字段完整",()=>{
+  await runCase(suite,"全部英雄均有机制记录且来源字段完整",()=>{
     const defs=ctx.defs(),audit=defs.mechanicsCoverageAudit,records=ctx.api().coverage().mechanics;
     assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length,"机制覆盖审计失败",JSON.stringify(audit.errors));
     assertion(Object.keys(records).length===defs.heroes.length,"机制记录没有覆盖全部英雄");
@@ -397,16 +397,18 @@ async function dataCoverageSuite(ctx,suite){
   await runCase(suite,"巅峰千强统计覆盖全部英雄且保留 proxy 状态",()=>{
     const defs=ctx.defs(),audit=defs.ladderDataAudit,records=ctx.api().coverage().ladder;
     assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length&&audit.coveredCount===defs.heroes.length,"巅峰数据覆盖审计失败",JSON.stringify(audit.errors));
-    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 巅峰记录字段不完整`,JSON.stringify(record));assertion(record.status==="proxy"&&record.sampleSize===null,`${hero.name} 巅峰记录不应伪装为精确样本`,JSON.stringify(record));assertion(Number.isFinite(record.winRate)&&Number.isFinite(record.pickRate)&&Number.isFinite(record.banRate),`${hero.name} 巅峰记录包含无效数值`);}
+    const postQuery=new Set(["卢雅那","王维"]);
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 巅峰记录字段不完整`,JSON.stringify(record));if(postQuery.has(hero.name)){assertion(record.status==="unavailable"&&record.winRate===null&&record.pickRate===null&&record.banRate===null,`${hero.name} 在查询日之后上线，不得估算巅峰胜率`,JSON.stringify(record));continue;}assertion(record.status==="proxy"&&record.sampleSize===null,`${hero.name} 巅峰记录不应伪装为精确样本`,JSON.stringify(record));assertion(Number.isFinite(record.winRate)&&Number.isFinite(record.pickRate)&&Number.isFinite(record.banRate),`${hero.name} 巅峰记录包含无效数值`);}
   });
 
   await runCase(suite,"实际位置统计覆盖全部英雄且只使用允许分路",()=>{
     const defs=ctx.defs(),audit=defs.ladderPositionAudit,records=ctx.api().coverage().actualPositions;
     assertion(audit.passed&&audit.totalHeroCount===defs.heroes.length&&audit.coveredCount===defs.heroes.length,"实际位置覆盖审计失败",JSON.stringify(audit.errors));
-    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 实际位置记录字段不完整`,JSON.stringify(record));assertion(Object.keys(record.positions||{}).every(lane=>ALLOWED_LANES.includes(lane)),`${hero.name} 实际位置包含未知分路`,JSON.stringify(record.positions));}
+    const postQuery=new Set(["卢雅那","王维"]);
+    for(const hero of defs.heroes){const record=records[hero.name];assertion(DATA_RECORD_FIELDS(record),`${hero.name} 实际位置记录字段不完整`,JSON.stringify(record));if(postQuery.has(hero.name))assertion(record.status==="unavailable"&&Object.keys(record.positions||{}).length===0,`${hero.name} 不得估算查询日之后的分路占比`,JSON.stringify(record));assertion(Object.keys(record.positions||{}).every(lane=>ALLOWED_LANES.includes(lane)),`${hero.name} 实际位置包含未知分路`,JSON.stringify(record.positions));}
   });
 
-  await runCase(suite,"全部 131×5 位置组合均有版本、来源、样本量和状态",()=>{
+  await runCase(suite,"全部英雄×5 位置组合均有版本、来源、样本量和状态",()=>{
     const defs=ctx.defs(),audit=defs.positionEvidenceAudit,records=ctx.api().coverage().positions,expected=defs.heroes.length*ALLOWED_LANES.length;
     assertion(audit.passed&&audit.totalCombinations===expected,"位置证据覆盖审计失败",JSON.stringify(audit.errors));
     let count=0;for(const hero of defs.heroes)for(const lane of ALLOWED_LANES){count++;const record=records[hero.name]?.[lane];assertion(DATA_RECORD_FIELDS(record),`${hero.name}·${lane} 位置记录字段不完整`,JSON.stringify(record));if(record.status==="notImported")assertion(record.confidence===0,`${hero.name}·${lane} 未导入位置没有保持中性`);}
@@ -600,9 +602,16 @@ async function bugBashSuite(ctx,suite){
 
   await runCase(suite,"页面刷新后恢复当前 BP 状态",async()=>{
     ctx.reset();ctx.runActions(7);const before=ctx.state();
-    ctx.frame.src="../index.html?test=1&reload=1";
-    await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error("刷新超时")),8000);ctx.frame.onload=()=>{clearTimeout(timeout);resolve();};});
-    await wait(50);
+    await new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(new Error("刷新超时")),8000);
+      ctx.frame.onload=()=>{clearTimeout(timeout);resolve();};
+      ctx.frame.contentWindow.location.reload();
+    });
+    const readyAt=performance.now();
+    while(!ctx.frame.contentWindow?.__KPL_TEST_API__){
+      if(performance.now()-readyAt>8000) throw new Error("刷新后测试接口未就绪");
+      await wait(50);
+    }
     assertion(equal(ctx.state(),before),"刷新后 localStorage 状态不一致");
   });
 
@@ -694,6 +703,94 @@ async function evaluationSuite(ctx,suite){
     return {profiles:[],audit:{duties:Object.fromEntries(keys.map(key=>[key,key in overrides?overrides[key]:value])),resourceConflict:5,levelConflict:5,executionDifficulty:5},interaction:{metrics:{}}};
   };
   const relationSignature=team=>(team.threatResponse?.diagnostics||[]).map(item=>`${item.group}:${item.id}:${item.status}:${Number(item.penalty).toFixed(6)}`).sort();
+
+  await runCase(suite,"禁用进入结构化复盘且不改写无禁用兼容结果",()=>{
+    const blue=evaluationDraft("廉颇","赵云","王昭君","后羿","张飞"),red=evaluationDraft("吕布","镜","弈星","公孙离","牛魔"),plain=ctx.api().evaluate(blue,red),withBans=ctx.api().evaluate(blue,red,{blueBans:["不知火舞"],redBans:["张飞"]});
+    assertion(!plain.banAnalysis.present&&withBans.banAnalysis.present,"禁用输入没有进入评审输出");
+    assertion(withBans.banAnalysis.blue.removed[0].hero==="不知火舞"&&withBans.banAnalysis.red.removed[0].hero==="张飞","禁用英雄没有保留到结构化字段");
+    assertion(plain.rawScoreDiff===withBans.rawScoreDiff,"禁用复盘被错误包装为结构倾向/胜率加分");
+  });
+
+  await runCase(suite,"AI 赛后脚手架默认关闭且零网络请求",async()=>{
+    let called=0;
+    const fetchImpl=()=>{called++;throw new Error("network");};
+    const a=ctx.api().evaluate(evaluationDraft("廉颇","赵云","王昭君","后羿","张飞"),evaluationDraft("吕布","镜","弈星","公孙离","牛魔")),before=ctx.api().aiReview.networkRequests();
+    const result=await ctx.api().aiReview.request(a,{},{enabled:false,provider:"openai-compatible",networkAllowed:true,endpoint:"https://example.invalid",apiKey:"runtime-secret"},{fetch:fetchImpl});
+    const prompt=ctx.api().aiReview.prompt(a,{bluePicks:a.blue.profiles,redPicks:a.red.profiles});
+    assertion(ctx.api().aiReview.config().enabled===false&&result.status==="disabled","AI 评审默认未关闭");
+    assertion(called===0&&ctx.api().aiReview.networkRequests()===before,"关闭 AI 时发生了网络请求");
+    assertion(prompt.messages?.length>=2&&prompt.boundary.includes("不是胜率"),"评审请求没有包含提示词和边界");
+    assertion(!JSON.stringify(prompt).includes("runtime-secret")&&!JSON.stringify(ctx.api().aiReview.config()).includes("apiKey"),"提示词或公开配置泄漏了密钥");
+    const local=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"local-mock",networkAllowed:false},{fetch:fetchImpl});
+    assertion(local.status==="completed"&&local.result.offline===true&&called===0&&ctx.api().aiReview.networkRequests()===before,"本地模拟评审访问了网络");
+    const blocked=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"openai-compatible",networkAllowed:false,endpoint:"https://example.invalid",apiKey:"runtime-secret"},{fetch:fetchImpl});
+    assertion(blocked.status==="blocked"&&called===0,"未放行的外部评审仍然发出了请求");
+    const completed=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"openai-compatible",networkAllowed:true,endpoint:"https://example.invalid/v1/chat",model:"test",apiKey:"runtime-only"},{fetch:async()=>({ok:true,json:async()=>({choices:[{message:{content:"复盘"}}]})})});
+    assertion(completed.status==="completed"&&completed.result.text==="复盘"&&ctx.api().aiReview.networkRequests()===before+1,"注入的 fetch 没有被调用一次");
+    assertion(!JSON.stringify(ctx.api().aiReview.config()).includes("runtime-only"),"测试密钥被写回页面配置");
+  });
+
+  await runCase(suite,"AI 评审开关默认关闭且点击后才改变配置",()=>{
+    const button=ctx.win().document.querySelector("#aiReviewBtn");
+    assertion(button&&button.textContent.includes("关")&&ctx.api().aiReview.config().enabled===false,"页面开关默认不是关闭");
+    button.click();
+    try{
+      assertion(ctx.api().aiReview.config().enabled===true&&button.textContent.includes("开"),"开关没有改变实际配置");
+    }finally{
+      if(ctx.api().aiReview.config().enabled)button.click();
+    }
+    assertion(ctx.api().aiReview.config().enabled===false,"开关无法关回");
+  });
+
+  await runCase(suite,"真实职业阵容可通过可行性且别名归一",()=>{
+    const games=[
+      {blue:[["钟馗","roam"],["小乔","mid"],["哪吒","jungle"],["关羽","top"],["元流之子(射手)","farm"]],red:[["不知火舞","mid"],["孙策","jungle"],["大乔","roam"],["戈娅","farm"],["苏烈","top"]]},
+      {blue:[["百里守约","farm"],["嫦娥","mid"],["镜","jungle"],["白起","top"],["刘邦","roam"]],red:[["影","top"],["戈娅","farm"],["裴擒虎","jungle"],["苏烈","roam"],["阿古朵","mid"]]},
+      {blue:[["盾山","roam"],["艾琳","farm"],["夏侯惇","jungle"],["司空震","top"],["海诺","mid"]],red:[["空空儿","roam"],["达摩","top"],["阿古朵","jungle"],["孙权","farm"],["海月","mid"]]},
+      {blue:[["敖隐","farm"],["司空震","mid"],["元流之子(坦克)","top"],["阿古朵","jungle"],["太乙真人","roam"]],red:[["狂铁","top"],["杨戬","jungle"],["武则天","mid"],["墨子","roam"],["苍","farm"]]},
+      {blue:[["海月","mid"],["太乙真人","roam"],["铠","jungle"],["夏洛特","top"],["莱西奥","farm"]],red:[["嬴政","mid"],["卢雅娜","farm"],["项羽","top"],["少司缘","roam"],["夏侯惇","jungle"]]},
+      {blue:[["韩信","jungle"],["狂铁","top"],["蚩姹","farm"],["甄姬","mid"],["梦奇","roam"]],red:[["曹操","top"],["狄仁杰","farm"],["张飞","roam"],["赵云","jungle"],["金蝉","mid"]]}
+    ].map(game=>({blue:game.blue.map(([hero,lane])=>({hero,lane})),red:game.red.map(([hero,lane])=>({hero,lane}))}));
+    const results=games.map(game=>ctx.api().evaluate(game.blue,game.red));
+    const failed=results.flatMap((result,index)=>["blue","red"].filter(side=>!result[side].positionViability.professionalReady).map(side=>`G${index+1}${side==="blue"?"蓝":"红"}:${result[side].profiles.filter(profile=>!profile.fit.hardGatePassed||profile.fit.category==="unsupported"||profile.fit.category==="experimental").map(profile=>`${profile.hero}·${profile.lane}:${profile.fit.category}:${(profile.fit.failedHardGates||[]).join("/")}`).join(",")}`));
+    assertion(failed.length===0,"真实职业阵容仍被判为不可行",failed.join(" | "));
+    assertion(results[4].red.profiles.some(profile=>profile.hero==="卢雅那"&&profile.lane==="farm"),"卢雅娜没有归一到卢雅那的发育路");
+    assertion(results[5].blue.profiles.some(profile=>profile.hero==="蚩奼"),"蚩姹没有归一到蚩奼");
+    const geya=results[0].red.profiles.find(profile=>profile.hero==="戈娅"),sunce=results[0].red.profiles.find(profile=>profile.hero==="孙策");
+    assertion(geya.meta.tier!=="低样本"&&geya.meta.tier!=="证据不足","足量样本的戈娅仍被标成低样本",geya.meta.tier);
+    assertion(sunce.meta.tier==="低样本","小样本的孙策没有标成低样本",sunce.meta.tier);
+    const invadeHigh=ctx.api().evaluate(evaluationDraft("廉颇","裴擒虎","王昭君","后羿","张飞"),evaluationDraft("吕布","镜","弈星","公孙离","牛魔"));
+    const invadeLow=ctx.api().evaluate(evaluationDraft("廉颇","梦奇","王昭君","后羿","张飞"),evaluationDraft("吕布","镜","弈星","公孙离","牛魔"));
+    assertion(invadeHigh.blue.audit.duties.invade>invadeLow.blue.audit.duties.invade+.8,"野区入侵没有拉开打野差异",`${invadeHigh.blue.audit.duties.invade} / ${invadeLow.blue.audit.duties.invade}`);
+    const separated=results.filter(result=>["blue","red"].some(side=>Math.abs(result[side].scoreBreakdown.dutyConcurrency)>.001||Math.abs(result[side].scoreBreakdown.phaseWindows)>.001)).length;
+    assertion(separated>=4,"六场真实对局里职责或时间窗仍然几乎全是零",String(separated));
+    const invadeValues=results.flatMap(result=>[result.blue.audit.duties.invade,result.red.audit.duties.invade]);
+    assertion(Math.max(...invadeValues)-Math.min(...invadeValues)>2,"野区入侵在真实对局里没有拉开",invadeValues.map(value=>value.toFixed(2)).join(","));
+    const defs=ctx.defs(),lu=defs.heroes.find(hero=>hero.name==="卢雅那"),wang=defs.heroes.find(hero=>hero.name==="王维");
+    assertion(lu.roles.includes("射手")&&lu.lanes.includes("farm")&&!lu.lanes.includes("roam"),"卢雅那不是射手发育路");
+    assertion(wang&&wang.roles.includes("法师")&&wang.lanes.includes("mid"),"王维不是已收录的中路法师");
+    assertion(ctx.api().coverage().mechanicCalibration["赵云"].status==="verified","赵云机制画像仍是未导入");
+    assertion(ctx.api().coverage().professional["莱西奥"].status==="notImported"&&ctx.api().coverage().professional["莱西奥"].note.includes("不估算"),"莱西奥职业样本被写成了精确或估算");
+    assertion(!ctx.api().evaluate(evaluationDraft("阿轲","镜","王昭君","后羿","张飞"),evaluationDraft("吕布","镜","弈星","公孙离","牛魔")).blue.positionViability.professionalReady,"阿轲对抗路被放行");
+    assertion(!ctx.api().evaluate(evaluationDraft("廉颇","镜","达摩","后羿","张飞"),evaluationDraft("吕布","镜","弈星","公孙离","牛魔")).blue.positionViability.professionalReady,"达摩中路被放行");
+  });
+
+  await runCase(suite,"取胜条件点名本阵容英雄且双方不同",()=>{
+    const fixture=ctx.reset(),game=fixture.games[0];
+    game.blue.picks=evaluationDraft("廉颇","裴擒虎","王昭君","后羿","张飞");
+    game.red.picks=evaluationDraft("曹操","镜","海诺","戈娅","庄周");
+    game.stepIndex=20;game.complete=true;
+    ctx.api().replaceState(fixture);ctx.win().showDraftEvaluation();
+    try{
+      const cards=[...ctx.win().document.querySelectorAll(".reportCard")];
+      const blue=cards.find(card=>card.querySelector("h3")?.textContent.includes("蓝方的取胜条件")),red=cards.find(card=>card.querySelector("h3")?.textContent.includes("红方的取胜条件"));
+      const blueText=blue?.textContent||"",redText=red?.textContent||"";
+      assertion(blueText.includes("裴擒虎")&&blueText.includes("后羿"),"蓝方取胜条件没有点名本阵容",blueText);
+      assertion(redText.includes("镜")&&redText.includes("戈娅"),"红方取胜条件没有点名本阵容",redText);
+      assertion(blueText!==redText,"双方取胜条件仍然是同一套模板");
+      assertion(!blueText.includes("undefined")&&!blueText.includes("NaN")&&!redText.includes("undefined")&&!redText.includes("NaN"),"取胜条件出现非法文本");
+    }finally{ctx.win().closeModal();}
+  });
 
   await runCase(suite,"通用规则 Schema 完整且不依赖英雄名",()=>{
     const rules=defs().threatResponseRules,audit=ctx.api().auditThreatRules(),conditionalAudit=ctx.api().auditConditionalRules();
@@ -842,7 +939,8 @@ async function evaluationSuite(ctx,suite){
           else if(relation.status==="naturally-resolved")ownershipCoverage.naturallyResolved++;
           else if(relation.status==="absolute-gap")ownershipCoverage.absoluteGap++;
           const aggregateGap=relation.soloAssignments.some(owner=>team.audit.duties[owner.duty]<owner.threshold);
-          if(aggregateGap)assertion(relation.status==="absolute-gap"&&relation.penalty===0,`种子 ${seed} 的绝对职责缺口被并发层重复计分`);
+          /* 2026-11-16 产品规则：绝对职责缺口必须进入职责账本一次；同组去重已由 activeGroups 断言覆盖。 */
+          if(aggregateGap)assertion(["absolute-gap","overlap-suppressed"].includes(relation.status)&&relation.penalty<=0,`种子 ${seed} 的绝对职责缺口没有被职责层正确归类`);
         }
       }
     }

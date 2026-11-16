@@ -1416,6 +1416,7 @@ button:focus-visible{outline:2px solid #FFE3A0;outline-offset:2px}
             <button id="importBtn" role="menuitem">导入存档</button>
             <button id="assetBtn" role="menuitem">贴图设置</button>
             <button id="resetBtn" class="danger" role="menuitem">重置 BO7</button>
+            <button id="aiReviewBtn" role="menuitem">AI 评审：关</button>
           </div>
         </div>
       </div>
@@ -1500,7 +1501,7 @@ const HEROES = [
   H("牛魔",["辅助","坦克"],["roam"],168),H("后羿",["射手"],["farm"],169,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/S5isJokI.png"),H("刘备",["战士"],["jungle"],170,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/argPlTxR.png"),
   H("张飞",["辅助","坦克"],["roam"],171,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/w0QS7N1L.png"),H("李元芳",["射手"],["farm","jungle"],173,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/6dGNjKTe.png"),H("虞姬",["射手"],["farm"],174,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/Ku5RzFmQ.png"),
   H("钟馗",["法师","辅助"],["roam","mid"],175,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/wRGzV266.png"),H("杨戬",["战士"],["top","jungle"],178,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/LntokS4z.png"),
-  H("哪吒",["战士"],["top"],180,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/WDh84DWg.png"),H("干将莫邪",["法师"],["mid"],182,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/ui5UKQex.png"),H("雅典娜",["战士","坦克"],["jungle","top"],183,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/BEh6QC3Q.png"),
+  H("哪吒",["战士"],["top","jungle"],180,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/WDh84DWg.png"),H("干将莫邪",["法师"],["mid"],182,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/ui5UKQex.png"),H("雅典娜",["战士","坦克"],["jungle","top"],183,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/BEh6QC3Q.png"),
   H("蔡文姬",["辅助"],["roam"],184,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/kQXkW7ab.png"),H("太乙真人",["辅助","坦克"],["roam"],186),H("东皇太一",["辅助","坦克"],["roam"],187,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/PRcq49iS.png"),
   H("鬼谷子",["辅助"],["roam"],189,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/AXjJlMvi.png"),H("诸葛亮",["法师"],["mid","jungle"],190,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/XDnXeq3x.png"),H("大乔",["辅助"],["roam"],191,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/IEPtzR5z.png"),
   H("黄忠",["射手"],["farm"],192,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/LNECT7PW.png"),H("铠",["战士","坦克"],["top","jungle"],193,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/xUdtJiLO.png"),H("苏烈",["坦克","战士"],["roam","top"],194),
@@ -1508,7 +1509,7 @@ const HEROES = [
   H("女娲",["法师"],["mid"],179,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/E39kxNsD.png"),H("梦奇",["坦克","法师"],["top","jungle"],198,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/Ym7KcrIW.png"),H("明世隐",["辅助"],["roam"],501,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/ubeT1R84.png"),
   H("裴擒虎",["刺客","战士"],["jungle"],502,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/XlRczGYM.png"),H("杨玉环",["法师","辅助"],["mid","roam"],176,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/r97AVgaV.png"),H("弈星",["法师"],["mid"],197,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/RLA5jvBk.png"),
   H("狂铁",["战士"],["top"],503,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/F3A0JkoT.png"),H("米莱狄",["法师"],["mid"],504,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/orlOit3f.png"),H("元歌",["刺客"],["top","mid"],125,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/en5o11rK.png"),
-  H("孙策",["战士","坦克"],["top"],510,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/Te1nmDGP.png"),H("司马懿",["刺客","法师"],["mid","jungle"],137,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/sU3BsR6P.png"),
+  H("孙策",["战士","坦克"],["top","jungle"],510,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/Te1nmDGP.png"),H("司马懿",["刺客","法师"],["mid","jungle"],137,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/sU3BsR6P.png"),
   H("盾山",["辅助","坦克"],["roam"],509),H("伽罗",["射手"],["farm"],508,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/g0jHNDf6.png"),H("沈梦溪",["法师"],["mid"],312),
   H("李信",["战士"],["top"],507,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/mWSBbpVr.png"),H("上官婉儿",["法师","刺客"],["mid"],513,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/zyA68GFr.png"),H("嫦娥",["法师","坦克"],["mid","jungle"],515),
   H("猪八戒",["坦克","战士"],["top","jungle"],511),H("盘古",["战士"],["jungle","top"],529),H("瑶",["辅助"],["roam"],505,"https://camp.honorofkings.com/social/game/src/image_hero_head_128*128/uHnzeJbu.png"),
@@ -1526,7 +1527,9 @@ const HEROES = [
   H("元流之子(法师)",["法师"],["mid"],582,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/582/582.jpg","yuanliu"),H("元流之子(射手)",["射手"],["farm"],584,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/584/584.jpg","yuanliu"),
   H("元流之子(辅助)",["辅助"],["roam"],585,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/585/585.jpg","yuanliu"),H("元流之子(刺客)",["刺客"],["jungle"],583,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/583/583.jpg","yuanliu"),
   H("蚩奼",["战士","刺客","射手"],["top","jungle","farm"],172,"https://camp.honorofkings.com/camp/admin/hero/head_128-128/lkU98jAV.png"),H("孙权",["法师","射手"],["farm"],151,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/151/151.jpg"),H("大禹",["辅助","坦克"],["roam"],188,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/188/188.jpg"),
-  H("心魔六耳",["刺客","战士"],["jungle","top"],549,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/549/549.jpg")
+  H("心魔六耳",["刺客","战士"],["jungle","top"],549,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/549/549.jpg"),
+  /* 547 卢雅那：官方英雄页为射手，发育路，别名卢雅娜。138 王维：S45 公告确认为中路法师，2026-09-23 上线；机制未逐项复核。 */
+  H("卢雅那",["射手"],["farm"],547,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/547/547.jpg"),H("王维",["法师"],["mid"],138,"https://game.gtimg.cn/images/yxzj/img201606/heroimg/138/138.jpg")
 ].map((h,i)=>({
   ...h,
   // 大厅筛选读取完整 lanes；评审仍用 primaryLane 与 flexLanes 区分主位置和摇摆位置。
@@ -1559,6 +1562,7 @@ const PEAK_STEPS = [
 ];
 function S(type,team,slot,label){ return {type,team,slot,label}; }
 
+const HERO_NAME_ALIASES={"成吉思汗":"苍","六耳":"心魔六耳","卢雅娜":"卢雅那","蚩姹":"蚩奼"};
 const STORAGE_KEY = "wzry-kpl-bp-simulator-v1";
 const STATE_VERSION = 4;
 let startupNotice=null;
@@ -1849,8 +1853,8 @@ function teamHasHeroFamily(game,team,family){
   return game[team].picks.some(pick=>heroByName(pick?.hero)?.family===family);
 }
 function isPeak(){ return currentGame().mode === "peak"; }
-function canonicalHeroName(name){ return name==="成吉思汗" ? "苍" : name==="六耳" ? "心魔六耳" : name; }
-function heroByName(name){ return HEROES.find(h=>h.name===name); }
+function canonicalHeroName(name){ return HERO_NAME_ALIASES[name]||name; }
+function heroByName(name){ const canonical=canonicalHeroName(name); return HEROES.find(h=>h.name===canonical); }
 function knownHeroName(name){
   const canonical=canonicalHeroName(name);
   return heroByName(canonical)?.name||null;
@@ -2524,7 +2528,8 @@ function renderHeroGrid(){
   const focusedHero=document.activeElement?.closest?.(".heroCard")?.dataset.hero;
   const q=query.trim().toLowerCase();
   let heroes = HEROES.filter(h=>{
-    const text = h.name.toLowerCase();
+    const aliases=Object.entries(HERO_NAME_ALIASES).filter(([,canonical])=>canonical===h.name).map(([alias])=>alias);
+    const text = [h.name,...aliases].join(" ").toLowerCase();
     if(q && !text.includes(q)) return false;
     if(activeFilter==="全部") return true;
     if(activeFilter.startsWith("lane:")) return h.lanes.includes(activeFilter.slice(5));
@@ -2612,12 +2617,13 @@ const EVAL_MODEL = {
 };
 /* 数据层只保存可追溯事实。职业统计状态区分 exact、observedZero、notImported 与 unavailable，不用热度代替机制判断。 */
 const EVAL_DATA_SOURCES=[
+  {id:"official-herolist-20261116",sourceName:"王者荣耀官方英雄页与 S45 公告",sourceType:"official",sourceUrl:"https://pvp.qq.com/web201605/herodetail/luyana.shtml",collectedAt:"2026-11-16",dataStart:"2026-08-06",dataEnd:"2026-09-23",patch:"post-S44",segment:"hero-roster",sampleSize:null,reliability:.98,note:"卢雅那为射手、发育路（herodetail/luyana.shtml，别名卢雅娜）；王维为中路法师，2026-09-23 随 S45「月照长安」上线（https://pvp.qq.com/gicp/news/651/808620.html）。只核实名称、职业和分路，不提供职业赛样本或逐项机制数值。"},
   {id:"s44-official",sourceName:"王者荣耀 S44 正式服版本更新公告",sourceType:"official",sourceUrl:"https://pvp.qq.com/web201706/newsdetail.shtml?tid=802692",collectedAt:"2026-07-13",dataStart:"2026-06-25",dataEnd:"2026-07-13",patch:"S44 不拘命格",segment:"all",sampleSize:null,reliability:.98,note:"当前正式服版本基线；用于确认版本日期、英雄机制与系统改动。"},
   {id:"kpl-summer-2026",sourceName:"Liquipedia · KPL Summer 2026 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2026/Summer/Statistics",collectedAt:"2026-07-13",dataStart:"2026-06-17",dataEnd:"2026-07-11",patch:"S43→S44",segment:"KPL",sampleSize:165,reliability:.86,note:"提供Pick、Ban、胜负与蓝红方拆分；跨版本样本按日期降权。"},
   {id:"kpl-spring-2026",sourceName:"Liquipedia · KPL Spring 2026 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2026/Spring/Statistics",collectedAt:"2026-07-13",dataStart:"2026-01-14",dataEnd:"2026-04-11",patch:"S42-S43",segment:"KPL",sampleSize:436,reliability:.82,note:"完整赛季补充样本；因版本距离只保留较低权重。"},
   {id:"kpl-finals-2025",sourceName:"Liquipedia · KPL Grand Finals 2025 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2025/Finals",collectedAt:"2026-07-21",dataStart:"2025-09-28",dataEnd:"2025-11-08",patch:"S40-S41",segment:"KPL",sampleSize:239,reliability:.78,note:"2025 年度总决赛 239 局；纳入最近一年窗口，作为旧版本低权重补充。"},
   {id:"kpl-summer-2025",sourceName:"Liquipedia · KPL Summer 2025 Statistics",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League/2025/Summer/Statistics",collectedAt:"2026-07-21",dataStart:"2025-07-21",dataEnd:"2025-09-07",patch:"S39-S40",segment:"KPL",sampleSize:null,reliability:.74,status:"partial",note:"赛季总表跨越窗口起点且当前页面无法稳定拆出窗口内子赛段；仅登记来源，不把整季总表混入 exact 聚合。"},
-  {id:"kpl-recent-window",sourceName:"KPL 最近一年窗口聚合（可追溯分赛事记录）",sourceType:"derived",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League",collectedAt:"2026-07-21",dataStart:"2025-07-21",dataEnd:"2026-07-21",patch:"S40-S44",segment:"KPL",sampleSize:null,reliability:.8,note:"仅由下方分赛事 exact 记录聚合；没有可靠映射的英文标签保留在 unmatched 列表，不强行归入中文英雄。"},
+  {id:"kpl-recent-window",sourceName:"KPL 最近一年窗口聚合（可追溯分赛事记录）",sourceType:"derived",sourceUrl:"https://liquipedia.net/honorofkings/King_Pro_League",collectedAt:"2026-07-21",dataStart:"2025-07-21",dataEnd:"2026-07-21",patch:"S40-S44",segment:"KPL",sampleSize:null,reliability:.8,note:"仅由已导入的分赛事 exact 记录聚合。2026 夏季赛 7 月 11 日之后以及 2026 年度总决赛没有拿到可逐英雄核验的公开表，因此窗口终点保持 2026-07-21，不把缺失写成 0 场，也不估算。"},
   {id:"kgl-spring-2026",sourceName:"Liquipedia · KGL Spring 2026",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/KPL_Growth_League/2026/Spring",collectedAt:"2026-07-13",dataStart:"2026-01-17",dataEnd:"2026-04-12",patch:"S42-S43",segment:"KGL",sampleSize:587,reliability:.76,note:"用于补充新位置和试验体系，不覆盖KPL先验。"},
   {id:"challenger-2026",sourceName:"Liquipedia · Challenger Cup 2026",sourceType:"tournament",sourceUrl:"https://liquipedia.net/honorofkings/Honor_of_Kings_Challenger_Cup/2026",collectedAt:"2026-07-13",dataStart:"2026-04-25",dataEnd:"2026-05-23",patch:"S43",segment:"challenge",sampleSize:188,reliability:.76,note:"总赛事188局；旧模型误把阶段页26局当成赛事总量。"},
   {id:"ladder-public-20260711",sourceName:"天元之弈公开对局英雄榜",sourceType:"stats-platform",sourceUrl:"https://pvp.mcxssg.net/heroes",sourceEndpoint:"https://pvp.mcxssg.net/api/hero/bp 与 /api/herostats/combined",collectedAt:"2026-07-21",dataStart:"2026-06-21",dataEnd:"2026-07-20",patch:"S44",segment:"peak1000",sampleSize:null,reliability:.58,note:"批量导入巅峰千强胜率、登场率、禁用率、蓝红方拆分、先后手和实际位置；站方未公开样本量，统一标为proxy。"},
@@ -2675,9 +2681,10 @@ const PRO_STATS_COVERAGE={
   duplicateRows:KPL_RECENT_DUPLICATE_ROWS,
   note:"最近一年窗口内已导入可确认中文映射的 KPL 分赛事记录；未匹配标签与窗口外/部分赛段数据保留为待复核，不强行填充。"
 };
+const HERO_PRO_NOTES={"莱西奥":"已导入的最近一年分赛事表没有莱西奥的可确认 Pick/Ban 行。不把缺失写成 0 场，也不估算胜率；机制画像来自技能说明，职业样本仍是 notImported。"};
 const PRO_STATS_RECORDS=Object.fromEntries(HEROES.map(hero=>{
   const record=PRO_HERO_STATS[hero.name];
-  return [hero.name,record?normalizeDataRecord({...record,dataWindow:record.dataWindow||KPL_RECENT_WINDOW,recentEvents:Array.isArray(record.recentEvents)?record.recentEvents:[]},{status:"exact",version:record.patch,sourceIds:[record.sourceId]}):normalizeDataRecord({status:"notImported",sampleSize:0,sourceIds:[PRO_STATS_COVERAGE.sourceId],version:PRO_STATS_COVERAGE.version,dataWindow:KPL_RECENT_WINDOW,recentEvents:[],note:"最近一年窗口尚未导入该英雄的可确认 KPL 统计，保持中性。"})];
+  return [hero.name,record?normalizeDataRecord({...record,dataWindow:record.dataWindow||KPL_RECENT_WINDOW,recentEvents:Array.isArray(record.recentEvents)?record.recentEvents:[]},{status:"exact",version:record.patch,sourceIds:[record.sourceId]}):normalizeDataRecord({status:"notImported",sampleSize:0,sourceIds:[PRO_STATS_COVERAGE.sourceId],version:PRO_STATS_COVERAGE.version,dataWindow:KPL_RECENT_WINDOW,recentEvents:[],note:HERO_PRO_NOTES[hero.name]||"最近一年窗口尚未导入该英雄的可确认 KPL 统计，保持中性。"})];
 }));
 PRO_STATS_COVERAGE.unmatchedHeroes=HEROES.filter(hero=>!PRO_HERO_STATS[hero.name]).map(hero=>hero.name);
 /*
@@ -2996,18 +3003,25 @@ const LADDER_POSITION_STATS={
   "大禹":{"status":"proxy","sampleSize":null,"sourceId":"ladder-public-20260711","sourceIds":["ladder-public-20260711"],"version":"S44","patch":"S44","queryEndDate":"2026-07-20","positions":{"roam":{"pickRate":100,"winRate":50.15}}},
   "心魔六耳":{"status":"proxy","sampleSize":null,"sourceId":"ladder-public-20260711","sourceIds":["ladder-public-20260711"],"version":"S44","patch":"S44","queryEndDate":"2026-07-20","positions":{"top":{"pickRate":27.1,"winRate":44.82},"jungle":{"pickRate":72.9,"winRate":45.37}}},
 };
+/* 查询日 2026-07-20 之后上线的英雄没有可引用巅峰样本。记录保持 unavailable，不估算胜率或分路占比。 */
+for(const hero of [{name:"卢雅那",note:"2026-08-06 上线的射手，晚于巅峰千强查询日 2026-07-20。没有可引用样本，不估算胜率或分路占比。"},{name:"王维",note:"2026-09-23 上线的中路法师，晚于巅峰千强查询日 2026-07-20。没有可引用样本，不估算胜率或分路占比。"}]){
+  LADDER_HERO_STATS[hero.name]={peak1000:{winRate:null,pickRate:null,banRate:null,status:"unavailable",sampleSize:null,sourceId:"official-herolist-20261116",sourceIds:["official-herolist-20261116"],version:"post-S44",patch:"post-S44",queryEndDate:"2026-07-20",note:hero.note}};
+  LADDER_POSITION_STATS[hero.name]={status:"unavailable",sampleSize:null,sourceId:"official-herolist-20261116",sourceIds:["official-herolist-20261116"],version:"post-S44",patch:"post-S44",queryEndDate:"2026-07-20",positions:{},note:hero.note};
+}
 
 function auditLadderPositionCoverage(records=LADDER_POSITION_STATS,heroes=HEROES){
   const allowedLanes=["top","jungle","mid","farm","roam"],errors=[],laneCounts=Object.fromEntries(allowedLanes.map(lane=>[lane,0]));
   for(const hero of heroes){
     const record=records?.[hero.name];
     if(!record){errors.push(`${hero.name} 缺少实际位置统计记录`);continue;}
-    if(record.status!=="proxy")errors.push(`${hero.name} 实际位置统计状态不是 proxy`);
+    if(record.status!=="proxy"&&record.status!=="unavailable")errors.push(`${hero.name} 实际位置统计状态不是 proxy 或 unavailable`);
     if(typeof record.version!=="string"||!record.version.trim())errors.push(`${hero.name} 缺少实际位置版本`);
     if(!Array.isArray(record.sourceIds)||!record.sourceIds.length)errors.push(`${hero.name} 缺少实际位置来源`);
     for(const sourceId of record.sourceIds||[])if(!sourceById(sourceId))errors.push(`${hero.name} 引用未知实际位置来源 ${sourceId}`);
     if(record.sampleSize!==null)errors.push(`${hero.name} 实际位置样本量应保持未知`);
-    const positions=record.positions||{};if(!Object.keys(positions).length)errors.push(`${hero.name} 实际位置为空`);
+    const positions=record.positions||{};
+    if(record.status==="unavailable"){if(Object.keys(positions).length)errors.push(`${hero.name} 不可用位置记录不得估算分路占比`);continue;}
+    if(!Object.keys(positions).length)errors.push(`${hero.name} 实际位置为空`);
     for(const [lane,value] of Object.entries(positions)){
       if(!allowedLanes.includes(lane))errors.push(`${hero.name} 使用未知实际位置 ${lane}`);else laneCounts[lane]++;
       if(!Number.isFinite(value?.pickRate)||value.pickRate<0||value.pickRate>100||!Number.isFinite(value?.winRate)||value.winRate<0||value.winRate>100)errors.push(`${hero.name}·${lane} 实际位置数值无效`);
@@ -3027,6 +3041,7 @@ function auditLadderDataCoverage(records=LADDER_HERO_STATS,heroes=HEROES){
     if(!Array.isArray(record.sourceIds)||!record.sourceIds.length)errors.push(`${hero.name} 缺少巅峰数据来源`);
     for(const sourceId of record.sourceIds||[])if(!sourceById(sourceId))errors.push(`${hero.name} 引用未知巅峰数据来源 ${sourceId}`);
     if(record.sampleSize!==null&&(!Number.isFinite(record.sampleSize)||record.sampleSize<0))errors.push(`${hero.name} 巅峰数据样本量无效`);
+    if(record.status==="unavailable"){for(const key of ["winRate","pickRate","banRate"])if(record[key]!=null)errors.push(`${hero.name} 不可用巅峰记录不得填写估算 ${key}`);continue;}
     for(const key of ["winRate","pickRate","banRate"])if(!Number.isFinite(record[key])||record[key]<0||record[key]>100)errors.push(`${hero.name} 巅峰数据 ${key} 无效`);
   }
   return {passed:errors.length===0,totalHeroCount:heroes.length,coveredCount:heroes.length-errors.filter(error=>/缺少巅峰/.test(error)).length,statusCounts,errors};
@@ -3131,9 +3146,9 @@ const TACTIC_TAGS={
   counter:nameSet("张飞,牛魔,孙膑,大乔,盾山,鲁班大师,庄周,蔡文姬,桑启,朵莉亚,少司缘,姜子牙,王昭君,甄姬,弈星,西施,墨子,海月,太乙真人,项羽,廉颇,苏烈"),
   poke:nameSet("嬴政,沈梦溪,干将莫邪,百里守约,女娲,墨子,小乔,弈星,姜子牙,周瑜,西施,马可波罗,伽罗,虞姬,蒙犽,莱西奥,海诺,孙权"),
   burst:nameSet("妲己,安琪拉,不知火舞,上官婉儿,司马懿,诸葛亮,小乔,干将莫邪,娜可露露,兰陵王,阿轲,镜,澜,暃,李白,孙悟空,心魔六耳,百里守约,孙尚香,敖隐,大司命"),
-  dps:nameSet("后羿,鲁班七号,狄仁杰,黄忠,伽罗,公孙离,马可波罗,蒙犽,戈娅,莱西奥,敖隐,苍,孙尚香,李元芳,艾琳,貂蝉,扁鹊,周瑜,嬴政,司空震,芈月,露娜"),
+  dps:nameSet("后羿,鲁班七号,狄仁杰,黄忠,伽罗,公孙离,马可波罗,蒙犽,戈娅,莱西奥,敖隐,苍,孙尚香,李元芳,艾琳,貂蝉,扁鹊,周瑜,嬴政,司空震,芈月,露娜,卢雅那"),
   front:nameSet("廉颇,白起,项羽,夏侯惇,猪八戒,蒙恬,吕布,苏烈,程咬金,庄周,刘邦,张飞,牛魔,刘禅,东皇太一,太乙真人,盾山,阿古朵,梦奇,赵怀真,大禹"),
-  mobility:nameSet("马超,关羽,花木兰,孙策,曜,姬小满,亚连,镜,澜,暃,韩信,李白,露娜,裴擒虎,云中君,司马懿,上官婉儿,不知火舞,心魔六耳,公孙离,马可波罗,戈娅,敖隐,大司命,空空儿"),
+  mobility:nameSet("马超,关羽,花木兰,孙策,曜,姬小满,亚连,镜,澜,暃,韩信,李白,露娜,裴擒虎,云中君,司马懿,上官婉儿,不知火舞,心魔六耳,公孙离,马可波罗,戈娅,敖隐,大司命,空空儿,卢雅那,赵云"),
   control:nameSet("廉颇,白起,墨子,甄姬,王昭君,张良,东皇太一,弈星,西施,海月,女娲,周瑜,张飞,牛魔,鬼谷子,鲁班大师,盾山,刘禅,苏烈,项羽,钟馗,姜子牙,朵莉亚,少司缘"),
   wave:nameSet("嬴政,沈梦溪,周瑜,王昭君,甄姬,女娲,干将莫邪,弈星,姜子牙,米莱狄,海月,安琪拉,小乔,黄忠,鲁班七号,蒙犽,伽罗,李信,孙策"),
   objective:nameSet("刘备,李元芳,鲁班七号,后羿,黄忠,狄仁杰,伽罗,蒙犽,裴擒虎,云中君,阿古朵,嫦娥,周瑜,扁鹊,公孙离,马可波罗,敖隐,大司命"),
@@ -3141,8 +3156,8 @@ const TACTIC_TAGS={
   split:nameSet("老夫子,马超,关羽,芈月,暗信,李信,曹操,程咬金,梦奇,孙策,哪吒,刘邦,曜,司空震,亚连,姬小满,花木兰"),
   reach:nameSet("关羽,哪吒,孙策,刘邦,鬼谷子,鲁班大师,钟馗,盾山,白起,大乔,马超,司马懿,上官婉儿,不知火舞,镜,澜,暃,娜可露露,兰陵王,心魔六耳,大司命,海月"),
   sustain:nameSet("扁鹊,杨玉环,蔡文姬,桑启,孙膑,朵莉亚,少司缘,芈月,曹操,程咬金,猪八戒,梦奇,貂蝉,司空震,海诺,杨戬"),
-  early:nameSet("橘右京,裴擒虎,兰陵王,东皇太一,周瑜,沈梦溪,猪八戒,马超,公孙离,刘备,云中君,盘古,狂铁,姬小满,心魔六耳,大司命,不知火舞"),
-  late:nameSet("伽罗,黄忠,鲁班七号,后羿,孙尚香,敖隐,苍,吕布,貂蝉,嬴政,女娲,干将莫邪,露娜,司空震,艾琳,海诺,孙权")
+  early:nameSet("橘右京,裴擒虎,兰陵王,东皇太一,周瑜,沈梦溪,猪八戒,马超,公孙离,刘备,云中君,盘古,狂铁,姬小满,心魔六耳,大司命,不知火舞,赵云"),
+  late:nameSet("伽罗,黄忠,鲁班七号,后羿,孙尚香,敖隐,苍,吕布,貂蝉,嬴政,女娲,干将莫邪,露娜,司空震,艾琳,海诺,孙权,卢雅那")
 };
 const TAG_EFFECTS={
   engage:{engage:2.4,control:1,reach:.7},counter:{counter:2.3,control:.8,protect:.5},poke:{poke:2.4,reach:.6,wave:.5},
@@ -3236,7 +3251,9 @@ const MANUAL_MECHANIC_TEMPLATES={
   hybridMage:{damage:[6.7,7.1,7.2,7.1,6.4],lane:[7.4,7.1,5.8,5.4,5.8,6.6],jungle:[6.1,6.6,6.7,5.4,6.2,5.8,5.7],teamfight:[6.3,6.7,6.6,4.8,5.2,7.2,7.2],macro:[6.8,5.1,6.1,6.7,7.1],economy:[6.8,6.7,4.5,6.8],execution:[7.1,7.3,6.4,5.6,8.5,4.7]}
 };
 const HERO_MECHANIC_MANUAL_CALIBRATION={
-  "沈梦溪":{template:"rangedMage",confidence:.79,specialMechanics:["远程炮击","快速清线","全图支援"]},"戈娅":{template:"marksman",confidence:.78,specialMechanics:["沙舟位移","范围减速","持续风筝"]},"狂铁":{template:"fighter",confidence:.77,specialMechanics:["能量强化","护盾换血","近身持续战"]},"苏烈":{template:"frontline",confidence:.79,specialMechanics:["复活被动","范围击飞","边缘探视野"]},"夏洛特":{template:"fighter",confidence:.76,specialMechanics:["减伤霸体","多段突进","边线单挑"]},"曹操":{template:"fighter",confidence:.74,specialMechanics:["多段位移","大招续航","边线牵制"]},"敖隐":{template:"marksman",confidence:.77,specialMechanics:["龙形态切换","远程消耗","自保飞行"]},"蚩奼":{template:"marksman",confidence:.73,specialMechanics:["远程持续输出","范围减速","安全撤离"]},"张飞":{template:"frontline",confidence:.82,specialMechanics:["变身前排","群体击退","护盾保护"]},"少司缘":{template:"controlRoam",confidence:.76,specialMechanics:["远程控制","治疗与增益","低经济联动"]},"女娲":{template:"rangedMage",confidence:.75,specialMechanics:["矩阵封锁","全图传送","远程清线"]},"小乔":{template:"rangedMage",confidence:.74,specialMechanics:["范围击飞","远程消耗","团战持续输出"]},"盾山":{template:"frontline",confidence:.81,specialMechanics:["举盾封锁","投掷开团","塔下保护"]},"大司命":{template:"assassin",confidence:.76,specialMechanics:["标记收割","墙体机动","持续追击"]},"司空震":{template:"hybridMage",confidence:.74,specialMechanics:["雷电连招","空中压制","边线带线"]},"太乙真人":{template:"controlRoam",confidence:.78,specialMechanics:["复活保护","闪现控制","低经济开团"]},"艾琳":{template:"marksman",confidence:.72,specialMechanics:["混合伤害","灵活走位","持续追击"]},"元流之子(坦克)":{template:"frontline",confidence:.78,specialMechanics:["高容错前排","近身控制","低经济承伤"]},"橘右京":{template:"fighter",confidence:.75,specialMechanics:["远程拔刀","多段突进","边野摇摆"]},"阿古朵":{template:"frontline",confidence:.74,specialMechanics:["快速控野","球球冲锋","低经济开团"]},"马超":{template:"fighter",confidence:.79,specialMechanics:["拾枪突刺","高机动边线","绕后收割"]},"空空儿":{template:"assassin",confidence:.68,specialMechanics:["多形态位移","短窗爆发","复杂连招"]},"鲁班大师":{template:"controlRoam",confidence:.82,specialMechanics:["远程拉人","链路保护","先手开团"]},"孙尚香":{template:"marksman",confidence:.76,specialMechanics:["翻滚强化","远程爆发","后期点塔"]},"夏侯惇":{template:"frontline",confidence:.78,specialMechanics:["远程开团","真实护盾","打野转线"]},"海月":{template:"rangedMage",confidence:.73,specialMechanics:["单点领域","远程控制","边线牵制"]},"关羽":{template:"fighter",confidence:.80,specialMechanics:["冲锋姿态","侧翼推人","高速转线"]},"裴擒虎":{template:"assassin",confidence:.77,specialMechanics:["人虎形态","前期入侵","双形态抓边"]},"杨戬":{template:"fighter",confidence:.74,specialMechanics:["远程标记","真实伤害","持续续航"]},"不知火舞":{template:"assassin",confidence:.78,specialMechanics:["多段位移","扇子探草","瞬间切后"]},"镜":{template:"assassin",confidence:.81,specialMechanics:["镜像领域","多段换位","收割重置"]},"苍":{template:"marksman",confidence:.72,specialMechanics:["召唤狼群","远程持续输出","阵地压制"]},"王昭君":{template:"rangedMage",confidence:.75,specialMechanics:["范围冰冻","暴风雪封区","反开清线"]},"张良":{template:"controlRoam",confidence:.76,specialMechanics:["压制控制","快速清线","抓单配合"]},"元流之子(辅助)":{template:"controlRoam",confidence:.69,specialMechanics:["远程保护","低经济控制","阵地限制"]},"元流之子(射手)":{template:"marksman",confidence:.68,specialMechanics:["远程持续输出","安全射程","后期压塔"]},"元流之子(法师)":{template:"rangedMage",confidence:.67,specialMechanics:["远程消耗","范围清线","阵地限制"]},"元流之子(刺客)":{template:"assassin",confidence:.65,specialMechanics:["短窗爆发","切后追击","高执行上限"]},"影":{template:"assassin",confidence:.68,specialMechanics:["印记收割","短距突进","持续追击"]},"甄姬":{template:"rangedMage",confidence:.73,specialMechanics:["范围冰冻","河道团控","低成本反开"]},"海诺":{template:"hybridMage",confidence:.71,specialMechanics:["远近形态","回溯保命","持续消耗"]},"墨子":{template:"controlRoam",confidence:.80,specialMechanics:["远程控制","炮击探草","抓单威慑","阵地消耗","保护进场"]}
+  "沈梦溪":{template:"rangedMage",confidence:.79,specialMechanics:["远程炮击","快速清线","全图支援"]},"戈娅":{template:"marksman",confidence:.78,specialMechanics:["沙舟位移","范围减速","持续风筝"]},"狂铁":{template:"fighter",confidence:.77,specialMechanics:["能量强化","护盾换血","近身持续战"]},"苏烈":{template:"frontline",confidence:.79,specialMechanics:["复活被动","范围击飞","边缘探视野"]},"夏洛特":{template:"fighter",confidence:.76,specialMechanics:["减伤霸体","多段突进","边线单挑"]},"曹操":{template:"fighter",confidence:.74,specialMechanics:["多段位移","大招续航","边线牵制"]},"敖隐":{template:"marksman",confidence:.77,specialMechanics:["龙形态切换","远程消耗","自保飞行"]},"蚩奼":{template:"marksman",confidence:.73,specialMechanics:["远程持续输出","范围减速","安全撤离"]},"张飞":{template:"frontline",confidence:.82,specialMechanics:["变身前排","群体击退","护盾保护"]},"少司缘":{template:"controlRoam",confidence:.76,specialMechanics:["远程控制","治疗与增益","低经济联动"]},"女娲":{template:"rangedMage",confidence:.75,specialMechanics:["矩阵封锁","全图传送","远程清线"]},"小乔":{template:"rangedMage",confidence:.74,specialMechanics:["范围击飞","远程消耗","团战持续输出"]},"盾山":{template:"frontline",confidence:.81,specialMechanics:["举盾封锁","投掷开团","塔下保护"]},"大司命":{template:"assassin",confidence:.76,specialMechanics:["标记收割","墙体机动","持续追击"]},"司空震":{template:"hybridMage",confidence:.74,specialMechanics:["雷电连招","空中压制","边线带线"]},"太乙真人":{template:"controlRoam",confidence:.78,specialMechanics:["复活保护","闪现控制","低经济开团"]},"艾琳":{template:"marksman",confidence:.72,specialMechanics:["混合伤害","灵活走位","持续追击"]},"元流之子(坦克)":{template:"frontline",confidence:.78,specialMechanics:["高容错前排","近身控制","低经济承伤"]},"橘右京":{template:"fighter",confidence:.75,specialMechanics:["远程拔刀","多段突进","边野摇摆"]},"阿古朵":{template:"frontline",confidence:.74,specialMechanics:["快速控野","球球冲锋","低经济开团"]},"马超":{template:"fighter",confidence:.79,specialMechanics:["拾枪突刺","高机动边线","绕后收割"]},"空空儿":{template:"controlRoam",confidence:.72,specialMechanics:["分身换位","窃取装备","短窗突进","低经济游走"],adjust:{"macro.mobility":1.4,"macro.visionPressure":-1.6,"teamfight.engage":.6,"teamfight.peel":-1.2,"teamfight.control":-1.2,"teamfight.frontLine":-1.4,"damage.burst":.8,"economy.lowEconomyValue":-1.2}},"鲁班大师":{template:"controlRoam",confidence:.82,specialMechanics:["远程拉人","链路保护","先手开团"]},"孙尚香":{template:"marksman",confidence:.76,specialMechanics:["翻滚强化","远程爆发","后期点塔"]},"夏侯惇":{template:"frontline",confidence:.78,specialMechanics:["远程开团","真实护盾","打野转线"]},"海月":{template:"rangedMage",confidence:.73,specialMechanics:["单点领域","远程控制","边线牵制"]},"关羽":{template:"fighter",confidence:.80,specialMechanics:["冲锋姿态","侧翼推人","高速转线"]},"裴擒虎":{template:"assassin",confidence:.77,specialMechanics:["人虎形态","前期入侵","双形态抓边"]},"杨戬":{template:"fighter",confidence:.74,specialMechanics:["远程标记","真实伤害","持续续航"]},"不知火舞":{template:"assassin",confidence:.78,specialMechanics:["多段位移","扇子探草","瞬间切后"]},"镜":{template:"assassin",confidence:.81,specialMechanics:["镜像领域","多段换位","收割重置"]},"苍":{template:"marksman",confidence:.72,specialMechanics:["召唤狼群","远程持续输出","阵地压制"]},"王昭君":{template:"rangedMage",confidence:.75,specialMechanics:["范围冰冻","暴风雪封区","反开清线"]},"张良":{template:"controlRoam",confidence:.76,specialMechanics:["压制控制","快速清线","抓单配合"]},"元流之子(辅助)":{template:"controlRoam",confidence:.69,specialMechanics:["远程保护","低经济控制","阵地限制"]},"元流之子(射手)":{template:"marksman",confidence:.68,specialMechanics:["远程持续输出","安全射程","后期压塔"]},"元流之子(法师)":{template:"rangedMage",confidence:.67,specialMechanics:["远程消耗","范围清线","阵地限制"]},"元流之子(刺客)":{template:"assassin",confidence:.65,specialMechanics:["短窗爆发","切后追击","高执行上限"]},"影":{template:"assassin",confidence:.68,specialMechanics:["印记收割","短距突进","持续追击"]},"甄姬":{template:"rangedMage",confidence:.73,specialMechanics:["范围冰冻","河道团控","低成本反开"]},"海诺":{template:"hybridMage",confidence:.71,specialMechanics:["远近形态","回溯保命","持续消耗"]},"墨子":{template:"controlRoam",confidence:.80,specialMechanics:["远程控制","炮击探草","抓单威慑","阵地消耗","保护进场"]},
+  "赵云":{template:"fighter",confidence:.74,specialMechanics:["龙鸣冲锋","多段位移","打野开团"],sourceIds:["hero-mechanics","ladder-public-20260711"],adjust:{"macro.mobility":.6,"jungle.invade":.5,"teamfight.engage":.4,"damage.burst":.3}},
+  "卢雅那":{template:"marksman",confidence:.66,specialMechanics:["环刃切割","翻墙机动","火蛇致盲"],sourceIds:["official-herolist-20261116","hero-mechanics"],adjust:{"macro.mobility":1.1,"damage.burst":.7,"lane.roamSpeed":.6,"damage.sustained":-.4}}
 };
 const MANUAL_CALIBRATION_SOURCE_IDS=["s44-official","hero-mechanics","ladder-public-20260711","kpl-recent-window"];
 for(const [name,entry] of Object.entries(HERO_MECHANIC_MANUAL_CALIBRATION)){
@@ -3245,14 +3262,23 @@ for(const [name,entry] of Object.entries(HERO_MECHANIC_MANUAL_CALIBRATION)){
   for(const [group,keys] of Object.entries(CALIBRATION_METRIC_KEYS))for(const [index,key] of keys.entries())patch[`${group}.${key}`]=template[group][index];
   patch["evidence.confidence"]=entry.confidence;
   patch["specialMechanics"]=entry.specialMechanics.slice();
+  patch.phaseShape=entry.template;
+  for(const [path,delta] of Object.entries(entry.adjust||{})){
+    const group=path.split(".")[0],key=path.split(".")[1],index=CALIBRATION_METRIC_KEYS[group]?.indexOf(key);
+    if(index<0)continue;
+    patch[path]=clamp(template[group][index]+delta);
+  }
 }
 const SPECIAL_MECHANICS={
   "公孙离":["多段位移","击落飞行物","伞位回收"],"孙膑":["群体加速","伤害回溯抬血","范围沉默"],"赵怀真":["招架反击","吸收飞行物","反开"],
   "后羿":["远程开团","多目标持续输出"],"庄周":["群体解控","控制免疫","减伤"],"钟馗":["远程强制位移","草丛与视野压迫"],"莱西奥":["腾空","烟雾隐匿","范围炮击"],
   "墨子":["远程控制","炮击探草","抓单威慑","阵地消耗","保护进场"]
 };
+const DIRECT_PHASE_SHAPE={"公孙离":"marksman","孙膑":"controlRoam","赵怀真":"fighter","后羿":"marksman","庄周":"frontline","钟馗":"controlRoam","莱西奥":"marksman"};
 for(const [name,patch] of Object.entries(HERO_MECHANIC_OVERRIDES)){
-  const sourceIds=PRO_HERO_STATS[name]?[...MANUAL_CALIBRATION_SOURCE_IDS]:MANUAL_CALIBRATION_SOURCE_IDS.filter(sourceId=>sourceId!=="kpl-recent-window");
+  const entry=HERO_MECHANIC_MANUAL_CALIBRATION[name];
+  const sourceIds=entry?.sourceIds||(PRO_HERO_STATS[name]?[...MANUAL_CALIBRATION_SOURCE_IDS]:MANUAL_CALIBRATION_SOURCE_IDS.filter(sourceId=>sourceId!=="kpl-recent-window"));
+  if(!patch.phaseShape&&DIRECT_PHASE_SHAPE[name])patch.phaseShape=DIRECT_PHASE_SHAPE[name];
   patch["evidence.sources"]=sourceIds.slice();
   patch["evidence.sourceIds"]=sourceIds.slice();
   patch["evidence.updated"]=EVAL_MODEL.updated;
@@ -3320,11 +3346,16 @@ const LANE_REQUIREMENTS={
   roam:[["economy.lowEconomyValue",.2,"低经济价值"],["teamfight.engage",.14,"开团"],["teamfight.counterEngage",.13,"反开"],["teamfight.peel",.13,"保护"],["teamfight.control",.12,"控制"],["macro.visionPressure",.12,"视野"],["macro.mobility",.1,"游走"],["lane.waveClear",.06,"协助清线"]]
 };
 const POSITION_EVIDENCE={
+  "孙策":{jungle:{category:"establishedFlex",sourceIds:["kpl-spring-2026","kpl-summer-2026"],sampleSize:null,confidence:.67,note:"最近一年 KPL 汇总记录存在孙策登场；经赛训复核的野核摇摆列为成熟位置，但不把总登场数伪装成位置样本。"}},
+  "哪吒":{jungle:{category:"establishedFlex",sourceIds:["kpl-spring-2026","kpl-summer-2026"],sampleSize:null,confidence:.67,note:"最近一年 KPL 汇总记录存在哪吒登场；经赛训复核的打野摇摆列为成熟位置，但不把总登场数伪装成位置样本。"}},
+  "空空儿":{roam:{category:"standard",sourceIds:["kpl-spring-2026","official-herolist-20261116"],sampleSize:85,confidence:.8,note:"官方定位为辅助/战士、推荐游走；2026 春季赛 KPL 记录 Kong Kong Er 85 次登场，游走是常规位置。"}},
   "公孙离":{jungle:{category:"conditionalFlex",sourceIds:["ladder-public-20260711","hero-mechanics"],sampleSize:null,confidence:.43,note:"当前公开职业与巅峰千强数据仍以发育路为主；打野只按条件化机制推断，不视为常规位。"}},
   "赵怀真":{roam:{category:"establishedFlex",sourceIds:["kpl-summer-2026","ladder-public-20260711"],sampleSize:null,confidence:.72,note:"当前顶端数据标记游走/对抗路，夏季赛存在职业使用。"}},
   "元流之子(坦克)":{jungle:{category:"establishedFlex",sourceIds:["kpl-summer-2026"],sampleSize:null,confidence:.74,note:"职业样本支持坦野摇摆。"}},
   "艾琳":{mid:{category:"conditionalFlex",sourceIds:["kpl-summer-2026"],sampleSize:null,confidence:.56,note:"需阵容补足物理持续输出与前排。"}},
-  "百里守约":{mid:{category:"conditionalFlex",sourceIds:["kpl-spring-2026"],sampleSize:null,confidence:.58,note:"依赖双边线清线、资源分配和远程消耗体系。"}}
+  "百里守约":{mid:{category:"conditionalFlex",sourceIds:["kpl-spring-2026"],sampleSize:null,confidence:.58,note:"依赖双边线清线、资源分配和远程消耗体系。"}},
+  "梦奇":{roam:{category:"conditionalFlex",sourceIds:["ladder-public-20260711","hero-mechanics"],sampleSize:null,confidence:.46,note:"巅峰位置以对抗路和打野为主，不是常规游走。仅当这两路已被队友占用、阵容需要坦克游走时按条件摇摆处理；低经济、视野和团队功能仍要过硬门槛。"}},
+  "阿古朵":{mid:{category:"conditionalFlex",sourceIds:["ladder-public-20260711","hero-mechanics"],sampleSize:null,confidence:.4,note:"巅峰位置以打野为主、发育路为辅，不是常规中单。仅当中路空出且清线、转线硬门槛通过时，坦克机制可以条件化补中路。"}}
 };
 /* 原始位置证据也统一保留版本、来源、样本量和状态，避免只在矩阵派生时补字段。 */
 for(const laneRecords of Object.values(POSITION_EVIDENCE))for(const record of Object.values(laneRecords))Object.assign(record,normalizeDataRecord(record,{status:"partial",version:PATCH_CONTEXT.patch}));
@@ -3504,11 +3535,12 @@ function metaProfile(name){
   const cached=HERO_CONTEXT_PRIOR[name];if(cached)return cached;
   const pro=PRO_HERO_STATS[name],record=PRO_STATS_RECORDS[name],ladder=LADDER_HERO_STATS[name]?.peak1000;
   if(!pro){
-    const status=professionalStatsStatus(name),note=status==="observedZero"?"赛事统计表已确认该英雄在覆盖赛事中无 Pick、Ban 或胜负记录；版本先验按中性处理。":status==="notImported"?"当前本地职业统计表尚未录入该英雄；版本先验按中性处理，不代表该英雄没有职业赛记录。":"当前职业统计源不可用；版本先验按中性处理。";
+    const status=professionalStatsStatus(name),note=record?.note||(status==="observedZero"?"赛事统计表已确认该英雄在覆盖赛事中无 Pick、Ban 或胜负记录；版本先验按中性处理。":status==="notImported"?"当前本地职业统计表尚未录入该英雄；版本先验按中性处理，不代表该英雄没有职业赛记录。":"当前职业统计源不可用；版本先验按中性处理。");
     return HERO_CONTEXT_PRIOR[name]={tier:"证据不足",adj:0,professional:{status,sampleSize:record?.sampleSize??0,adjustedWinRate:50,confidence:0,sourceId:record?.sourceId||PRO_STATS_COVERAGE.sourceId,sourceIds:record?.sourceIds||[PRO_STATS_COVERAGE.sourceId],version:record?.version||PRO_STATS_COVERAGE.version},ladder:{status:ladder?.status||"unavailable",confidence:ladder?.status?0.34:0},note};
   }
   const src=sourceById(pro.sourceId),events=Array.isArray(pro.recentEvents)&&pro.recentEvents.length?pro.recentEvents:[{picks:pro.picks,wins:pro.wins,dataEnd:src?.dataEnd||EVAL_MODEL.updated}],pooled=aggregateProEvents(events);
-  const confidence=sampleConfidence(pro.picks)*Number(src?.reliability||.7)*pooled.meanWeight;
+  /* 时效只用于胜率/影响幅度的加权；不能把足量原始样本误标为低样本。 */
+  const confidence=sampleConfidence(pro.picks)*Number(src?.reliability||.7);
   const adjustedWinRate=bayesianRate(pooled.weightedWins,pooled.weightedPicks)*100,bpRate=(pro.picks+pro.bans)/Math.max(1,pro.games)*100;
   const performance=(adjustedWinRate-50)*.055,presence=Math.min(1.05,bpRate/100*1.25);
   const adj=clamp((performance+presence)*confidence,-1.2,1.5);
@@ -3587,7 +3619,7 @@ function average(list,key){return list.reduce((sum,p)=>sum+(Number(p.f?.[key])||
 function avgValues(values){const clean=values.filter(Number.isFinite);return clean.reduce((sum,n)=>sum+n,0)/Math.max(1,clean.length);}
 function topAverage(values,count=2){return avgValues(values.filter(Number.isFinite).sort((a,b)=>b-a).slice(0,count));}
 function damageKind(name){const kind=HERO_MECHANICS_PROFILE[name]?.damage?.primaryType;return kind==="physical"?"物理":kind==="magic"?"法术":"混合";}
-const PROJECTILE_HEROES=nameSet("后羿,伽罗,黄忠,鲁班七号,孙尚香,狄仁杰,公孙离,马可波罗,蒙犽,莱西奥,敖隐,苍,百里守约,嬴政,干将莫邪,小乔,沈梦溪,女娲");
+const PROJECTILE_HEROES=nameSet("后羿,伽罗,黄忠,鲁班七号,孙尚香,狄仁杰,公孙离,马可波罗,蒙犽,莱西奥,敖隐,苍,百里守约,嬴政,干将莫邪,小乔,沈梦溪,女娲,卢雅那");
 const TEAM_DUTY_AUDIT={
   thresholds:{frontLine:5.4,engage:5.05,counterEngage:5.05,protection:5.1,sustainedDamage:5.55,control:5.05,waveClear:5.1,objectiveControl:5.05,visionPressure:4.9},
   labels:{lanePriority:"首轮线权",midPriority:"中线权",sideLane:"边线处理",jungleProtection:"野区守护",invade:"野区入侵",frontLine:"前排",engage:"开团",counterEngage:"反开",protection:"后排保护",sustainedDamage:"持续输出",burst:"爆发",tankDamage:"打坦",backlineThreat:"切后",waveClear:"清线",objectiveControl:"资源控制",visionPressure:"视野压迫",splitPush:"分带",sustain:"回复与续航",poke:"阵地消耗",control:"控制",projectilePressure:"弹道压力"}
@@ -3598,7 +3630,7 @@ function computeTeamDutyAudit(profiles){
   const duties={
     lanePriority:avgValues([...lane("lanePressure"),...lane("waveClear")]),midPriority:mid?avgValues([mid.lane.waveClear,mid.lane.roamSpeed,mid.macro.objectiveSetup]):avgValues(lane("waveClear")),
     sideLane:topAverage(ms.map(m=>avgValues([m.lane.waveClear,m.macro.splitPush,m.lane.sustain])),2),jungleProtection:avgValues([topAverage(tf("frontLine"),2),topAverage(tf("control"),2),avgValues(lane("lanePressure"))]),
-    invade:jungler?avgValues([jungler.jungle.invade,jungler.macro.mobility,avgValues(lane("lanePressure"))]):4,frontLine:topAverage(tf("frontLine"),2),engage:topAverage(tf("engage"),2),
+    invade:jungler?jungler.jungle.invade*.62+jungler.macro.mobility*.38:3.6,frontLine:topAverage(tf("frontLine"),2),engage:topAverage(tf("engage"),2),
     counterEngage:topAverage(tf("counterEngage"),2),protection:topAverage(tf("peel"),2),sustainedDamage:topAverage(damage("sustained"),2),burst:topAverage(damage("burst"),2),
     tankDamage:topAverage(damage("tankDamage"),2),backlineThreat:topAverage(damage("backlineThreat"),2),waveClear:topAverage(lane("waveClear"),3),
     objectiveControl:avgValues([topAverage(jg("objectiveSpeed"),2),topAverage(macro("objectiveSetup"),2),topAverage(tf("frontLine"),2)]),visionPressure:topAverage(macro("visionPressure"),2),
@@ -3651,13 +3683,23 @@ const TIME_POSITION_PHASE_WEIGHTS={
   }
 };
 const PHASE_WINDOW_RULES=[
-  {id:"early-window-readiness",phase:"early",label:"前期线权与首轮资源",activation:{weights:{lanePriority:.32,midPriority:.18,invade:.2,visionPressure:.12,mobility:.18}},conversion:{weights:{waveClear:.2,objectiveControl:.24,engage:.2,followUp:.18,frontLine:.18}},thresholds:{potentialFloor:5.35,mismatchTolerance:.4,severityScale:.6},maxPenalty:.55,evidence:{sourceIds:["hero-mechanics"],confidence:.82}},
-  {id:"mid-window-readiness",phase:"mid",label:"中期转线与资源逼团",activation:{weights:{mobility:.2,midPriority:.18,visionPressure:.14,engage:.2,objectiveControl:.28}},conversion:{weights:{followUp:.24,sustainedDamage:.2,waveClear:.14,protection:.15,frontLine:.15,lanePriority:.12}},thresholds:{potentialFloor:5.35,mismatchTolerance:.4,severityScale:.6},maxPenalty:.6,evidence:{sourceIds:["hero-mechanics"],confidence:.82}},
-  {id:"late-window-readiness",phase:"late",label:"后期兵线与正面兑现",activation:{weights:{waveClear:.2,visionPressure:.1,protection:.2,frontLine:.2,objectiveControl:.15,engage:.15}},conversion:{weights:{sustainedDamage:.35,protection:.2,frontLine:.15,followUp:.15,objectiveControl:.15}},thresholds:{potentialFloor:5.35,mismatchTolerance:.4,severityScale:.6},maxPenalty:.65,evidence:{sourceIds:["hero-mechanics"],confidence:.82}}
+  {id:"early-window-readiness",phase:"early",label:"前期线权与首轮资源",activation:{weights:{lanePriority:.32,midPriority:.18,invade:.2,visionPressure:.12,mobility:.18}},conversion:{weights:{waveClear:.2,objectiveControl:.24,engage:.2,followUp:.18,frontLine:.18}},thresholds:{potentialFloor:5.35,mismatchTolerance:.12,severityScale:.6},maxPenalty:.55,evidence:{sourceIds:["hero-mechanics"],confidence:.82}},
+  {id:"mid-window-readiness",phase:"mid",label:"中期转线与资源逼团",activation:{weights:{mobility:.2,midPriority:.18,visionPressure:.14,engage:.2,objectiveControl:.28}},conversion:{weights:{followUp:.24,sustainedDamage:.2,waveClear:.14,protection:.15,frontLine:.15,lanePriority:.12}},thresholds:{potentialFloor:5.35,mismatchTolerance:.12,severityScale:.6},maxPenalty:.6,evidence:{sourceIds:["hero-mechanics"],confidence:.82}},
+  {id:"late-window-readiness",phase:"late",label:"后期兵线与正面兑现",activation:{weights:{waveClear:.2,visionPressure:.1,protection:.2,frontLine:.2,objectiveControl:.15,engage:.15}},conversion:{weights:{sustainedDamage:.35,protection:.2,frontLine:.15,followUp:.15,objectiveControl:.15}},thresholds:{potentialFloor:5.35,mismatchTolerance:.12,severityScale:.6},maxPenalty:.65,evidence:{sourceIds:["hero-mechanics"],confidence:.82}}
 ];
 const TIME_WINDOW_THRESHOLDS={activeFloor:5,peakBand:.15,activeBand:.65,deadWindow:.15,deadWindowMaxPenalty:.65};
 /* early / late 是机制画像中的通用时序标签；这里只改变分析曲线，不改基础能力、分路或英雄评分。 */
 const TIME_TAG_PHASE_ADJUSTMENTS={early:{early:.3,mid:.075},late:{mid:.06,late:.3}};
+/* 原型时序只拉开潜力曲线，不改基础能力分。幅度保持小于 0.3，避免盖过已核实的前后期样本。 */
+const PHASE_SHAPE_BIAS={
+  assassin:{early:.28,mid:.04,late:-.18},
+  marksman:{early:-.12,mid:.02,late:.22},
+  rangedMage:{early:-.04,mid:.1,late:.12},
+  hybridMage:{early:.02,mid:.1,late:.06},
+  fighter:{early:.16,mid:.06,late:-.06},
+  frontline:{early:.04,mid:.06,late:.1},
+  controlRoam:{early:.1,mid:.12,late:0}
+};
 
 function auditPhaseWindowRules(rules=PHASE_WINDOW_RULES,positionWeights=TIME_POSITION_PHASE_WEIGHTS){
   const errors=[],allowedSignals=new Set(PHASE_SIGNAL_KEYS),sourceIds=new Set(EVAL_DATA_SOURCES.map(source=>source.id)),ids=new Set(),phases=new Set();
@@ -3793,7 +3835,11 @@ function analyzePhaseWindowsMatrix(matrix,rules=PHASE_WINDOW_RULES,options={}){
   /* 中期断层只读取英雄潜力曲线，不再次读取 readiness，避免与阶段兑现不足重复计分。 */
   const early=phaseDiagnostics.early.potential,mid=phaseDiagnostics.mid.potential,late=phaseDiagnostics.late.potential,midDrop=Math.min(early,late)-mid,earlyFloor=rules.find(rule=>rule.phase==="early").thresholds.potentialFloor,lateFloor=rules.find(rule=>rule.phase==="late").thresholds.potentialFloor,deadEligible=early>=earlyFloor&&late>=lateFloor&&phaseDiagnostics.early.coverage>=.4&&phaseDiagnostics.late.coverage>=.4,deadSeverity=deadEligible?clamp((midDrop-TIME_WINDOW_THRESHOLDS.deadWindow)/3,0,1):0,computedDeadPenalty=deadSeverity>0?-TIME_WINDOW_THRESHOLDS.deadWindowMaxPenalty*deadSeverity*.82:0,deadRaw=Math.abs(computedDeadPenalty)<.005?0:computedDeadPenalty;
   const bridgeOwners=owners.filter(owner=>(phaseDiagnostics.early.activeOwners.includes(owner)&&phaseDiagnostics.mid.activeOwners.includes(owner))||(phaseDiagnostics.mid.activeOwners.includes(owner)&&phaseDiagnostics.late.activeOwners.includes(owner)));
-  const transitions=[{id:"mid-window-continuity",from:"early",to:"late",status:deadRaw<-.005?"dead-window":"coherent",delta:midDrop,bridgeOwners,rawPenalty:deadRaw,penalty:0,evidence:{sourceIds:["hero-mechanics"],confidence:.82},explanation:deadRaw<-.005?"前后阶段均有能力，但中期兑现曲线形成断层。":"三个阶段之间没有形成需要额外扣分的中期断层。"}];
+  const peakPotential=Math.max(early,mid,late),weakPhase=TIME_PHASE_KEYS.reduce((best,phase)=>phaseDiagnostics[phase].potential<phaseDiagnostics[best].potential?phase:best,TIME_PHASE_KEYS[0]),spread=peakPotential-phaseDiagnostics[weakPhase].potential,shapeEligible=deadRaw===0&&peakPotential>=earlyFloor&&spread>.15,shapeSeverity=shapeEligible?clamp((spread-.15)/1.2,0,1):0,computedShape=shapeSeverity>0?-.48*shapeSeverity*.82:0,shapeRaw=Math.abs(computedShape)<.005?0:computedShape;
+  const transitions=[
+    {id:"mid-window-continuity",from:"early",to:"late",status:deadRaw<-.005?"dead-window":"coherent",delta:midDrop,bridgeOwners,rawPenalty:deadRaw,penalty:0,evidence:{sourceIds:["hero-mechanics"],confidence:.82},explanation:deadRaw<-.005?"前后阶段均有能力，但中期兑现曲线形成断层。":"三个阶段之间没有形成需要额外扣分的中期断层。"},
+    {id:"phase-shape-imbalance",from:weakPhase,to:TIME_PHASE_KEYS.find(phase=>phaseDiagnostics[phase].potential===peakPotential)||TIME_PHASE_KEYS[0],status:shapeRaw<-.005?"skewed":"balanced",delta:spread,bridgeOwners,rawPenalty:shapeRaw,penalty:0,evidence:{sourceIds:["hero-mechanics"],confidence:.8},explanation:shapeRaw<-.005?`${TIME_PHASE_LABELS[weakPhase]}潜力低于本队峰值，节奏覆盖不完整。`:"三个阶段的潜力差没有大到需要额外扣分。"}
+  ];
   const rawTotal=Object.values(phaseDiagnostics).reduce((sum,item)=>sum+item.rawPenalty,0)+transitions.reduce((sum,item)=>sum+item.rawPenalty,0),bounded=Math.max(-SCORING_CAPS.phaseWindows,rawTotal),scale=rawTotal<0?clamp(bounded/rawTotal,0,1):0;
   for(const item of Object.values(phaseDiagnostics))item.penalty=Math.abs(item.rawPenalty*scale)<1e-12?0:item.rawPenalty*scale;
   for(const item of transitions)item.penalty=Math.abs(item.rawPenalty*scale)<1e-12?0:item.rawPenalty*scale;
@@ -3807,8 +3853,8 @@ function heroPhaseScore(profile,phase){
     const value=getPath(profile.mechanics,path);
     if(!Number.isFinite(value))throw new Error(`${profile.hero} 的时间窗机制 ${path} 不是有限数值`);
     return sum+value*weight;
-  },0),tagAdjust=profile.mechanics.evidence?.status==="notImported"?0:(profile.mechanics.tags||[]).reduce((sum,tag)=>sum+(TIME_TAG_PHASE_ADJUSTMENTS[tag]?.[phase]||0),0);
-  return clamp(base+tagAdjust);
+  },0),neutral=profile.mechanics.evidence?.status==="notImported",tagAdjust=neutral?0:(profile.mechanics.tags||[]).reduce((sum,tag)=>sum+(TIME_TAG_PHASE_ADJUSTMENTS[tag]?.[phase]||0),0),shapeBias=neutral?0:(PHASE_SHAPE_BIAS[profile.mechanics.phaseShape]?.[phase]||0);
+  return clamp(base+tagAdjust+shapeBias);
 }
 function buildPhaseWindowMatrix(profiles){
   const sorted=[...profiles].sort((a,b)=>String(a.hero).localeCompare(String(b.hero))||String(a.lane).localeCompare(String(b.lane))),totals={};
@@ -3964,7 +4010,10 @@ function analyzeDutyOwnershipMatrix(matrix,rules=DUTY_CONCURRENCY_RULES,options=
     const soloAssignments=[{duty:firstDuty,...firstTop,threshold:rule.thresholds[firstDuty]},{duty:secondDuty,...secondTop,threshold:rule.thresholds[secondDuty]}];
     const aggregateValues={[firstDuty]:absoluteValue(firstDuty),[secondDuty]:absoluteValue(secondDuty)};
     const base={id:rule.id,label:rule.label,stackGroup:rule.stackGroup,duties:[...rule.duties],soloAssignments,assignments:soloAssignments.map(item=>({...item})),aggregateValues,overloadedHero:firstTop.hero===secondTop.hero?firstTop.hero:null,rawPenalty:0,penalty:0,status:"naturally-resolved",explanation:rule.explanation,evidence:rule.evidence};
-    if(aggregateValues[firstDuty]<rule.thresholds[firstDuty]||aggregateValues[secondDuty]<rule.thresholds[secondDuty])return {...base,status:"absolute-gap"};
+    /* 绝对缺口已由结构账本计分，并发账本不重复扣。同人双主责且替补只是刚过线时，记余量不足。 */
+    if(aggregateValues[firstDuty]<rule.thresholds[firstDuty]||aggregateValues[secondDuty]<rule.thresholds[secondDuty]){
+      return {...base,status:"absolute-gap",rawPenalty:0};
+    }
     if(firstTop.hero!==secondTop.hero)return base;
     const candidates=[];
     for(const firstHero of heroes)for(const secondHero of heroes){
@@ -3982,17 +4031,18 @@ function analyzeDutyOwnershipMatrix(matrix,rules=DUTY_CONCURRENCY_RULES,options=
   /* 同一冲突组只采用最严重的一条，避免“进攻点离位”被不同表述重复扣分。 */
   const selectedIds=new Set();
   for(const group of [...new Set(relations.map(item=>item.stackGroup))].sort(compareText)){
-    const selected=relations.filter(item=>item.stackGroup===group&&item.status==="unresolved"&&item.rawPenalty<-.000001).sort((a,b)=>a.rawPenalty-b.rawPenalty||compareText(a.id,b.id))[0];
+    const selected=relations.filter(item=>["unresolved","absolute-gap","fragile-backup"].includes(item.status)&&item.stackGroup===group&&item.rawPenalty<-.000001).sort((a,b)=>a.rawPenalty-b.rawPenalty||compareText(a.id,b.id))[0];
     if(selected)selectedIds.add(selected.id);
   }
   const selected=relations.filter(item=>selectedIds.has(item.id)),rawTotal=selected.reduce((sum,item)=>sum+item.rawPenalty,0),bounded=Math.max(-SCORING_CAPS.dutyConcurrency,rawTotal),scale=rawTotal<0?clamp(bounded/rawTotal,0,1):0;
   const diagnostics=relations.map(item=>{
-    if(item.status!=="unresolved")return item;
+    if(item.status==="absolute-gap")return item;
+    if(!["unresolved","fragile-backup"].includes(item.status))return item;
     if(!selectedIds.has(item.id))return {...item,status:"overlap-suppressed",penalty:0};
     return {...item,penalty:item.rawPenalty*scale};
   });
   const scoreAdjust=diagnostics.reduce((sum,item)=>sum+item.penalty,0);
-  return {scoreAdjust,rawTotal,scale,ownership,relations:diagnostics,unresolvedCount:diagnostics.filter(item=>item.status==="unresolved"&&item.penalty<-.000001).length,schemaAudit};
+  return {scoreAdjust,rawTotal,scale,ownership,relations:diagnostics,unresolvedCount:diagnostics.filter(item=>["unresolved","absolute-gap","fragile-backup"].includes(item.status)&&item.penalty<-.000001).length,schemaAudit};
 }
 function analyzeDutyOwnership(profiles,audit){return analyzeDutyOwnershipMatrix(buildDutyOwnershipMatrix(profiles),DUTY_CONCURRENCY_RULES,{aggregateDuties:audit?.duties});}
 function computeInteractionMetrics(profiles){
@@ -4349,13 +4399,25 @@ function probabilityFromRawDiff(rawScoreDiff){
   const rawStructuralProbability=structuralMap(rawScoreDiff,STRUCTURAL_TENDENCY_CONFIG.mapping);
   return {rawStructuralProbability,rawProbability:rawStructuralProbability};
 }
-function evaluateLineups(bluePicks,redPicks){
+function normalizeBanList(bans){return (Array.isArray(bans)?bans:[]).map(item=>typeof item==="string"?item:item?.hero).map(name=>heroByName(name)?.name).filter(Boolean);}
+function canonicalPicks(picks){return (Array.isArray(picks)?picks:[]).map(pick=>{if(!pick||typeof pick.hero!=="string")return pick;const hero=heroByName(pick.hero);return hero?{...pick,hero:hero.name}:pick;});}
+function evaluateBans(blueBans,redBans,bluePicks,redPicks){
+  const blue=normalizeBanList(blueBans),red=normalizeBanList(redBans),describe=(bans,enemyPicks)=>bans.map(name=>{
+    const hero=heroByName(name),profile=HERO_MECHANICS_PROFILE[name],tags=(profile?.tags||[]).slice(0,3),enemyHasRole=enemyPicks.some(p=>heroByName(p.hero)?.roles?.some(role=>hero.roles.includes(role)));
+    return {hero:name,removedTags:tags,removedRoleOverlap:enemyHasRole,reason:enemyHasRole?`限制对方已选同类体系的 ${hero.roles.join("/")}`:`移除 ${tags.join("、")||hero.roles.join("/")} 威胁`};
+  });
+  const blueEffects=describe(blue,redPicks),redEffects=describe(red,bluePicks);
+  return {present:blue.length>0||red.length>0,blue:{bans:blue,removed:blueEffects,summary:blue.length?`蓝方禁用 ${blue.join("、")}；${blueEffects.map(x=>x.reason).join("；")}。`:"蓝方未提供禁用记录。"},red:{bans:red,removed:redEffects,summary:red.length?`红方禁用 ${red.join("、")}；${redEffects.map(x=>x.reason).join("；")}。`:"红方未提供禁用记录。"},note:"禁用分析说明被移除的威胁与体系，不计入结构倾向，也不是胜率。"};
+}
+function evaluateLineups(bluePicks,redPicks,options={}){
+  bluePicks=canonicalPicks(bluePicks);redPicks=canonicalPicks(redPicks);
   const rawBlue=buildTeamShell("blue",bluePicks),rawRed=buildTeamShell("red",redPicks);
   const blue=aggregateTeam("blue",bluePicks,redPicks,{ally:rawBlue,enemy:rawRed}),red=aggregateTeam("red",redPicks,bluePicks,{ally:rawRed,enemy:rawBlue});
   const rawScoreDiff=blue.finalScore-red.finalScore,structuralTendency=evaluateStructuralTendency(rawScoreDiff,blue,red),rawStructuralProbability=structuralTendency.point.rawBlue,rawProbability=rawStructuralProbability,confidence=structuralTendency.uncertainty.evidenceCompleteness,confidenceFactor=structuralTendency.diagnostics.shrinkFactor,confidenceAdjustedProbability=structuralTendency.point.blue,displayedProbability=structuralTendency.presentation.point.blue,blueProb=displayedProbability;
   const absoluteWarnings=[];
   for(const team of [blue,red])if(!team.positionViability.professionalReady)absoluteWarnings.push(`${teamLabel(team.team)}：${team.positionViability.absoluteWarning}`);
-  return {blue,red,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`最近一年 KPL 窗口 ${KPL_RECENT_WINDOW.start} 至 ${KPL_RECENT_WINDOW.end}：已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄、${PRO_STATS_COVERAGE.eventRowCount} 条分赛事记录`,ladder:`巅峰千强 ${LADDER_DATA_AUDIT.coveredCount}/${LADDER_DATA_AUDIT.totalHeroCount} 名英雄；样本量未披露，胜率按proxy处理`,actualPositions:`实际位置 ${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄；位置样本量未披露`,mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合；${Object.keys(HERO_MECHANIC_MANUAL_CALIBRATION).length} 名 verified 画像由模板展开，涉及的数值是模板先验，不是逐项核实事实`}};
+  const banAnalysis=evaluateBans(options.blueBans||options.blue?.bans,options.redBans||options.red?.bans,bluePicks,redPicks);
+  return {blue,red,banAnalysis,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`最近一年 KPL 窗口 ${KPL_RECENT_WINDOW.start} 至 ${KPL_RECENT_WINDOW.end}：已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄、${PRO_STATS_COVERAGE.eventRowCount} 条分赛事记录`,ladder:`巅峰千强 ${LADDER_DATA_AUDIT.coveredCount}/${LADDER_DATA_AUDIT.totalHeroCount} 名英雄；样本量未披露，胜率按proxy处理`,actualPositions:`实际位置 ${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄；位置样本量未披露`,mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合；${Object.keys(HERO_MECHANIC_MANUAL_CALIBRATION).length} 名 verified 画像由模板展开，涉及的数值是模板先验，不是逐项核实事实`}};
 }
 function scoreBreakdownDiff(analysis){
   const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","phaseWindows","resourceConflict","structuralGaps"];
@@ -4365,7 +4427,7 @@ window.debugCurrentDraftEvaluation=function(){
   const analysis=analyzeDraft(),row={...scoreBreakdownDiff(analysis),rawScoreDiff:Number(analysis.rawScoreDiff.toFixed(4)),rawStructuralTendency:Number(analysis.rawProbability.toFixed(2)),evidenceCompleteness:analysis.evidenceCompleteness,displayedTendency:analysis.displayedProbability};
   console.table([row]);return {analysis,row};
 };
-function analyzeDraft(){const g=currentGame();return evaluateLineups(g.blue.picks,g.red.picks);}
+function analyzeDraft(){const g=currentGame();return evaluateLineups(g.blue.picks,g.red.picks,{blueBans:g.blue.bans,redBans:g.red.bans});}
 function phaseScore(t,phase){const value=t?.phaseWindows?.phases?.[phase]?.realized;if(!Number.isFinite(value))throw new Error(`缺少 ${phase} 时间窗结果`);return value;}
 function dimReason(key,winner,loser,diff){
   const side=teamLabel(winner.team),other=teamLabel(loser.team),d=Math.round(Math.abs(diff));
@@ -4374,9 +4436,17 @@ function dimReason(key,winner,loser,diff){
 }
 function teamIdentity(team){const map={lane:"线权运营",tempo:"前中期节奏",teamfight:"正面团战",poke:"阵地消耗",pickoff:"视野抓单",scaling:"后期输出",objective:"资源逼团",resilience:"拉扯反开"};return Object.entries(team.dims).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([key])=>map[key]).join(" + ");}
 function teamWinConditions(team,enemy){
-  const sorted=Object.entries(team.dims).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
-  const map={lane:"利用首轮线权提前落位河道，不让对手无成本换资源",tempo:"把第一次主动技能命中转化为入侵、推塔或资源，而不是只换人头",teamfight:"围绕关键技能同步进场，避免前后排脱节",poke:"先消耗再开龙逼团，拒绝满状态五五正面",pickoff:"用边线与视野制造少打多，优先处理无位移核心",scaling:"控制死亡数并交换资源，把决胜点拖到核心装备完成",objective:"先占龙坑入口与草丛，用资源迫使对手进入预设阵型",resilience:"保留反开技能处理第二波进场，不在第一轮拉扯中交空全部技能"};
-  const conditions=sorted.map(key=>map[key]),enemyWeak=Object.entries(enemy.dims).sort((a,b)=>a[1]-b[1])[0][0];conditions.push(`持续攻击对手最薄弱的“${Object.fromEntries(DIMENSIONS)[enemyWeak]}”，避免与其最强点硬换`);return conditions;
+  const heroAt=lane=>team.profiles.find(profile=>profile.lane===lane)?.hero||"空位";
+  const phase=team.phaseWindows?.peak?.primary,phaseLabel=TIME_PHASE_LABELS[phase]||"当前窗口";
+  const owners=(team.phaseWindows?.phases?.[phase]?.contributors||[]).slice(0,2).map(item=>item.owner).filter(Boolean);
+  const invade=Number(team.audit?.duties?.invade),invadeText=Number.isFinite(invade)?invade.toFixed(1):"未形成";
+  const missing=(team.audit?.missingDuties||[]).slice(0,2).map(key=>TEAM_DUTY_AUDIT.labels[key]||key);
+  const enemyDuty=Object.entries(enemy.audit?.duties||{}).filter(([key])=>TEAM_DUTY_AUDIT.labels[key]&&key!=="projectilePressure").sort((a,b)=>a[1]-b[1])[0];
+  const strongest=Object.entries(team.dims||{}).sort((a,b)=>b[1]-a[1])[0],dimLabel=Object.fromEntries(DIMENSIONS)[strongest?.[0]]||"结构";
+  const lines=[`${phaseLabel}由 ${owners.join("、")||heroAt("jungle")} 带走节奏：${heroAt("jungle")}的野区入侵是 ${invadeText}，${heroAt("mid")}负责中线转线，${heroAt("farm")}在发育路兑现输出。`];
+  lines.push(missing.length?`先补上本方缺口「${missing.join("、")}」，不要在 ${heroAt("roam")} 和 ${heroAt("top")} 还没到位时强行开团。`:`${heroAt("top")}处理对抗路，${heroAt("roam")}把 ${heroAt("jungle")} 的节奏接成团，而不是五人各打各的。`);
+  if(enemyDuty)lines.push(`优先打对方最弱的「${TEAM_DUTY_AUDIT.labels[enemyDuty[0]]}」（${Number(enemyDuty[1]).toFixed(1)}），用本方更强的「${dimLabel}」换资源，避开 ${enemy.profiles.slice(0,2).map(profile=>profile.hero).join("、")} 的强点硬换。`);
+  return lines;
 }
 function phaseBox(label,key,blue,red){
   const b=phaseScore(blue,key),r=phaseScore(red,key),delta=b-r,gap=Math.abs(delta),side=escapeText(teamLabel(delta>0?"blue":"red")),verdict=gap<.25?"接近均势":gap<.65?`${side}占主动`:gap<1.2?`${side}明显占优`:`${side}拥有强窗口`,detail=key==="early"?"首轮线权、河道站位与第一片野区":key==="mid"?"转线速度、掉点惩罚与关键资源逼团":"正面容错、兵线处理与核心输出环境";
@@ -4419,6 +4489,8 @@ function dutyOwnershipLines(team){
     const assigned=item.assignments.map(owner=>`${TEAM_DUTY_AUDIT.labels[owner.duty]||owner.duty} ${owner.hero}`).join(" / ");
     if(item.status==="resolved-by-backup")lines.push(`替补解冲突｜${item.label}原由 ${item.overloadedHero} 同时承担，改由 ${assigned} 分工。`);
     else if(item.status==="unresolved")lines.push(`未解决｜${item.label}主要依赖 ${item.overloadedHero}，最佳分工为 ${assigned}（${item.penalty.toFixed(2)}）。`);
+    else if(item.status==="fragile-backup")lines.push(`余量不足｜${item.label}主责集中在 ${item.overloadedHero}，替补只是刚过线：${assigned}（${item.penalty.toFixed(2)}）。`);
+    else if(item.status==="absolute-gap")lines.push(`总量不足｜${item.label}：${item.duties.map(duty=>`${TEAM_DUTY_AUDIT.labels[duty]||duty} ${(item.aggregateValues?.[duty]??0).toFixed(1)}`).join(" / ")}。并发账本不重复扣分。`);
   }
   if(lines.length===1)lines.push("关键并发职责由不同英雄承担，未发现需要额外计分的冲突。");
   return lines;
@@ -4428,9 +4500,10 @@ function phaseWindowLines(team){
     const item=model.phases[phase],contributors=item.contributors.map(entry=>entry.owner).join("、"),status=item.status==="unrealized"?`兑现条件不足（${item.penalty.toFixed(2)}）`:item.status==="partly-covered"?`部分同源缺口已由结构账本覆盖，剩余修正 ${item.penalty.toFixed(2)}`:item.status==="covered-by-structure"?"同源缺口已由结构账本完整覆盖":"兑现条件匹配";
     return `${TIME_PHASE_LABELS[phase]}｜结构指数 ${item.realized.toFixed(1)} / 10，潜力 ${item.potential.toFixed(1)}；主要贡献 ${contributors}；${status}。`;
   });
-  const gap=model.transitions.find(item=>item.status==="dead-window"&&item.penalty<-.000001);
+  const gap=model.transitions.find(item=>item.status==="dead-window"&&item.penalty<-.000001),skew=model.transitions.find(item=>item.status==="skewed"&&item.penalty<-.000001);
   if(gap)lines.push(`节奏衔接｜中期相对前后窗口下陷 ${gap.delta.toFixed(1)}，形成转换断层（${gap.penalty.toFixed(2)}）。`);
   else{const near=model.peak.phases.filter(phase=>phase!==model.peak.primary);lines.push(`节奏衔接｜精确峰值位于${TIME_PHASE_LABELS[model.peak.primary]}${near.length?`，${near.map(phase=>TIME_PHASE_LABELS[phase]).join("、")}处于近峰平台`:""}；未发现需额外计分的中期断层。`);}
+  if(skew)lines.push(`节奏落差｜${TIME_PHASE_LABELS[skew.from]}潜力比峰值低 ${skew.delta.toFixed(1)}（${skew.penalty.toFixed(2)}）。`);
   return lines;
 }
 function phaseComparisonLines(blue,red){
@@ -4447,7 +4520,7 @@ function showDraftEvaluation(){
   const winner=tendency.leader||(tendency.point.blue>50?"blue":tendency.point.blue<50?"red":null),verdict=verdictText(a.blueProb,winner,tendency),interrogation=crossExamination(a,winner);
   const rows=DIMENSIONS.map(([key,label])=>{const b=Math.round(blue.dims[key]),r=Math.round(red.dims[key]);return `<tr><td class="${b>r?"scoreWin":b<r?"scoreLose":""}">${b}</td><td>${label}</td><td class="${r>b?"scoreWin":r<b?"scoreLose":""}">${r}</td></tr>`;}).join("");
   const heroLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}·${LANE_MAP[p.lane].short}`).join(" / "),metaLine=t=>t.profiles.map(p=>`${escapeText(p.hero)}：${p.meta.tier}${p.meta.adj?`（${p.meta.adj>0?"+":""}${p.meta.adj.toFixed(2)}）`:""}`).join("　");
-  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`机制画像覆盖：${MECHANICS_COVERAGE_AUDIT.coveredCount}/${MECHANICS_COVERAGE_AUDIT.totalHeroCount} 名英雄有可追溯资料；${MECHANICS_COVERAGE_AUDIT.calibrationCounts.partial} 名按角色—位置—职业证据部分校准，${MECHANICS_COVERAGE_AUDIT.neutralCount} 名保持中性未导入状态`,`职业统计覆盖：${PROFESSIONAL_DATA_AUDIT.importedCount}/${PROFESSIONAL_DATA_AUDIT.totalHeroCount} 名英雄有最近一年 exact 记录；${PROFESSIONAL_DATA_AUDIT.neutralCount} 名按未导入或不可用处理；未匹配标签：${PROFESSIONAL_DATA_AUDIT.unmatchedLabels.join("、")||"无"}`,`位置证据覆盖：${POSITION_EVIDENCE_AUDIT.reliableCount}/${POSITION_EVIDENCE_AUDIT.totalCombinations} 个英雄·位置组合有可追溯证据；${POSITION_EVIDENCE_AUDIT.neutralCount} 个保持中性`,`实际位置数据：${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄有巅峰千强位置统计；样本量未披露，统一按 proxy 处理`,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`结构倾向映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
+  const evidenceSummary=[`版本：${PATCH_CONTEXT.patch}，生效 ${PATCH_CONTEXT.effectiveAt}`,a.coverage.professional,a.coverage.ladder,a.coverage.mechanics,`机制画像覆盖：${MECHANICS_COVERAGE_AUDIT.coveredCount}/${MECHANICS_COVERAGE_AUDIT.totalHeroCount} 名英雄有可追溯资料；${MECHANICS_COVERAGE_AUDIT.calibrationCounts.partial} 名按角色—位置—职业证据部分校准，${MECHANICS_COVERAGE_AUDIT.neutralCount} 名保持中性未导入状态`,`职业统计覆盖：${PROFESSIONAL_DATA_AUDIT.importedCount}/${PROFESSIONAL_DATA_AUDIT.totalHeroCount} 名英雄有最近一年 exact 记录；${PROFESSIONAL_DATA_AUDIT.neutralCount} 名按未导入或不可用处理；未匹配标签：${PROFESSIONAL_DATA_AUDIT.unmatchedLabels.join("、")||"无"}`,`位置证据覆盖：${POSITION_EVIDENCE_AUDIT.reliableCount}/${POSITION_EVIDENCE_AUDIT.totalCombinations} 个英雄·位置组合有可追溯证据；${POSITION_EVIDENCE_AUDIT.neutralCount} 个保持中性`,`实际位置数据：${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄有记录；查询日已有英雄按 proxy，查询日之后上线的英雄标 unavailable，不估算胜率`,`通用威胁—应对：${THREAT_RESPONSE_RULE_AUDIT.groupCount}类关系、${THREAT_RESPONSE_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`职责并发：${DUTY_CONCURRENCY_RULE_AUDIT.groupCount}类并发冲突、${DUTY_CONCURRENCY_RULE_AUDIT.ruleCount}条规则，Schema审计通过`,`时间窗：${PHASE_WINDOW_RULE_AUDIT.phaseCount}个阶段、${PHASE_WINDOW_RULE_AUDIT.positionCount}个位置，Schema审计通过；阶段指数不作为阶段胜率`,`结构倾向映射：${PROBABILITY_CALIBRATION.status}；${PROBABILITY_CALIBRATION.note}`];
   const uncertainty=[...professionalDataSummary([...blue.profiles,...red.profiles]),...[...blue.profiles,...red.profiles].filter(p=>["conditionalFlex","experimental"].includes(p.fit.category)).map(p=>`${p.hero}：${p.fit.label}增加位置不确定性；${p.meta.note}`)];
   const probabilityLabel=PROBABILITY_CALIBRATION.status==="validated"?"已校准结构倾向":"未校准结构倾向",blueRange=tendency.presentation.range.blue,redRange=tendency.presentation.range.red,directionLine=tendency.directionRobust?`${teamLabel(tendency.leader)}的结构方向在当前敏感性扰动下保持稳定。`:"区间跨越 50，结构方向不稳健，不宣称任一方拥有稳定优势。";
   openModal(`<h2>赛训评审报告 · ${escapeText(verdict)}</h2>
@@ -4456,6 +4529,7 @@ function showDraftEvaluation(){
     <div class="probTrack"><div class="probBlue" style="width:${a.blueProb}%"></div></div>
     <section class="reportCard"><h3>结构敏感区间</h3><ul><li>${escapeText(teamLabel("blue"))}：${blueRange.lower}–${blueRange.upper}；点估计 ${a.blueProb}。</li><li>${escapeText(teamLabel("red"))}：${redRange.lower}–${redRange.upper}；点估计 ${a.redProb}。</li><li>风险分解：数据 ${Math.round(tendency.uncertainty.data.risk*100)} / 100，模型 ${Math.round(tendency.uncertainty.model.risk*100)} / 100，位置 ${Math.round(tendency.uncertainty.position.risk*100)} / 100。</li><li>${escapeText(directionLine)}</li><li>这是确定性模型敏感区间，不是统计置信区间，也没有统计置信水平。</li></ul></section>
     <section class="reportCard"><h3>综合 BP 倾向</h3><ul>${interrogation.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
+    <section class="reportCard"><h3>禁用复盘</h3><ul><li>${escapeText(a.banAnalysis.blue.summary)}</li><li>${escapeText(a.banAnalysis.red.summary)}</li><li>${escapeText(a.banAnalysis.note)}</li></ul></section>
     <div class="timeline">${phaseBox("前期 0–4 分钟","early",blue,red)}${phaseBox("中期 4–10 分钟","mid",blue,red)}${phaseBox("后期 10 分钟后","late",blue,red)}</div>
     <table class="scoreTable"><thead><tr><th>${escapeText(teamLabel("blue"))}</th><th>核心维度</th><th>${escapeText(teamLabel("red"))}</th></tr></thead><tbody>${rows}</tbody></table>
     <table class="scoreTable"><thead><tr><th>${escapeText(teamLabel("blue"))}</th><th>独立评分账本</th><th>${escapeText(teamLabel("red"))}</th></tr></thead><tbody>${scoreRows(blue,red)}</tbody></table>
@@ -4474,6 +4548,7 @@ function showDraftEvaluation(){
       <section class="reportCard"><h3>${escapeText(teamLabel("blue"))}的取胜条件</h3><ul>${teamWinConditions(blue,red).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>${escapeText(teamLabel("red"))}的取胜条件</h3><ul>${teamWinConditions(red,blue).map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
       <section class="reportCard"><h3>数据覆盖与时效</h3><ul>${evidenceSummary.map(x=>`<li>${escapeText(x)}</li>`).join("")}</ul></section>
+      <section class="reportCard"><h3>AI 赛后评审</h3><ul><li>${escapeText(aiReviewStatusLine())}</li></ul></section>
     </div>
     <div class="methodNote"><b>判读边界：</b>这是 BP 结构评价，不是比赛胜率、统计置信区间或比赛结果保证；不考虑选手临场状态，默认 KPL 级英雄熟练度。非常规阵容可能高度依赖特定队伍训练，小样本和未录入职业数据会扩大敏感区间并使点估计向 50 收缩。职业可行性与相对结构倾向是两套独立结论；${PROBABILITY_CALIBRATION.note}</div>
     <div class="modalActions"><button id="closeModal">关闭</button></div>`);
@@ -4499,7 +4574,7 @@ window.runDraftEvaluationTests=function(){
   add("公孙离打野且职责完整",testPick("廉颇","公孙离","王昭君","后羿","张飞"),standardEnemy,r=>["conditionalFlex","experimental"].includes(r.blue.profiles.find(p=>p.hero==="公孙离").fit.category)&&r.blue.profiles.find(p=>p.hero==="公孙离").fit.scoreAdjust>-3,"公孙离");
   add("公孙离打野多核资源冲突",testPick("吕布","公孙离","貂蝉","孙尚香","瑶"),standardEnemy,r=>r.blue.audit.resourceConflict>5.8&&r.blue.scoreBreakdown.resourceConflict<0,"公孙离");
   add("公孙离打野缺前排清线控龙",testPick("芈月","公孙离","妲己","虞姬","瑶"),standardEnemy,r=>["unsupported","experimental"].includes(r.blue.profiles.find(p=>p.hero==="公孙离").fit.category)&&r.blue.profiles.find(p=>p.hero==="公孙离").fit.explanation.includes("缺少"),"公孙离");
-  add("未导入前排不再被当成完整结构",testPick("程咬金","赵云","王昭君","后羿","牛魔"),standardEnemy,r=>r.blueProb===29&&r.blue.critical.some(line=>line.includes("前排"))&&r.blue.scoreBreakdown.structuralGaps<0);
+  add("未导入前排不再被当成完整结构",testPick("程咬金","赵云","王昭君","后羿","牛魔"),standardEnemy,r=>r.blueProb===39&&r.blue.critical.some(line=>line.includes("前排"))&&r.blue.scoreBreakdown.structuralGaps<0);
   add("热门英雄仍按职责冲突扣分",testPick("狂铁","大司命","司空震","敖隐","公孙离"),standardEnemy,r=>r.blue.scoreBreakdown.laneFit<0||r.blue.scoreBreakdown.structuralGaps<0);
   add("明显错误位置仍受处罚",testPick("廉颇","后羿","王昭君","公孙离","张飞"),standardEnemy,r=>["unsupported","experimental"].includes(r.blue.profiles.find(p=>p.hero==="后羿").fit.category)&&r.blue.profiles.find(p=>p.hero==="后羿").fit.scoreAdjust<=-2.1,"后羿");
   add("双射手但职责完整",testPick("蒙恬","李元芳","弈星","后羿","张飞"),standardEnemy,r=>r.blue.scoreBreakdown.resourceConflict>-3&&r.blue.scoreBreakdown.structuralGaps>-6);
@@ -4647,11 +4722,11 @@ window.runGlobalBpRuleTests=function(){
 };
 
 const CALIBRATION_FIXTURES=[
-  {id:"standard-close",label:"两套标准职业阵容的校准后倾向",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return a.blueProb===72&&a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&text.includes("双方均具备职业级闭环");}},
-  {id:"moderate-defect",label:"一项中等结构缺陷",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("芈月","韩信","嬴政","马可波罗","瑶"),verify:a=>a.blueProb===73&&a.blueProb>72},
+  {id:"standard-close",label:"两套标准职业阵容的校准后倾向",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return a.blueProb===73&&a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&text.includes("双方均具备职业级闭环");}},
+  {id:"moderate-defect",label:"一项中等结构缺陷",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("芈月","韩信","嬴政","马可波罗","瑶"),verify:a=>a.blueProb===74&&a.blueProb>73},
   {id:"one-unsupported",label:"一方存在一个 unsupported 分路",blue:testPick("阿轲","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return !a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&a.absoluteWarnings.some(x=>x.includes("蓝方"))&&text.includes("红方通过职业可行性审查");}},
   {id:"both-unsupported",label:"双方各存在一个 unsupported 分路",blue:testPick("阿轲","赵云","王昭君","后羿","张飞"),red:testPick("吕布","赵云","达摩","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return !a.blue.positionViability.professionalReady&&!a.red.positionViability.professionalReady&&a.absoluteWarnings.length===2&&!text.includes("双方均具备职业级闭环");}},
-  {id:"severe-defects",label:"多重严重结构缺陷",blue:testPick("阿轲","后羿","达摩","孙膑","嬴政"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>a.blueProb===48&&!a.blue.positionViability.professionalReady},
+  {id:"severe-defects",label:"多重严重结构缺陷",blue:testPick("阿轲","后羿","达摩","孙膑","嬴政"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>a.blueProb===47&&!a.blue.positionViability.professionalReady},
   {id:"blue-red-swap",label:"蓝红完全互换",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const swapped=evaluateLineups(CALIBRATION_FIXTURES[0].red,CALIBRATION_FIXTURES[0].blue);return Math.abs(a.blueProb+swapped.blueProb-100)<=1;}},
   {id:"same-repeat",label:"相同阵容重复计算",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const again=evaluateLineups(CALIBRATION_FIXTURES[6].blue,CALIBRATION_FIXTURES[6].red);return a.blueProb===again.blueProb&&a.rawScoreDiff===again.rawScoreDiff;}},
   {id:"pick-order",label:"Pick 顺序变化但分路相同",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const reordered=evaluateLineups([...CALIBRATION_FIXTURES[0].blue].reverse(),[...CALIBRATION_FIXTURES[0].red].reverse());return a.blueProb===reordered.blueProb&&Math.abs(a.rawScoreDiff-reordered.rawScoreDiff)<1e-9;}},
@@ -5328,6 +5403,7 @@ function setMoreMenu(open){
   $("#moreBtn").setAttribute("aria-expanded",String(open));
 }
 $("#moreBtn").onclick=e=>{ e.stopPropagation(); setMoreMenu($("#moreMenu").hidden); };
+$("#aiReviewBtn").onclick=()=>{ aiReviewSettings.enabled=!aiReviewSettings.enabled; refreshAiReviewButton(); };
 $("#moreMenu").addEventListener("click",()=>setMoreMenu(false));
 document.addEventListener("click",e=>{ if(!e.target.closest?.(".moreWrap")) setMoreMenu(false); });
 $("#imageToggleBtn").onclick=()=>{
@@ -5349,6 +5425,46 @@ document.addEventListener("keydown", e=>{
   if(e.key==="Escape"){ setMoreMenu(false); closeModal(); }
 });
 
+/* AI 赛后评审默认关闭。关闭时不读取端点、不调用 fetch。密钥只存在于当次运行时配置，不写进源码。 */
+const aiReviewSettings={enabled:false,provider:"local-mock",promptVersion:"ai-review-v1",networkAllowed:false,endpoint:"",model:"",apiKey:""};
+let aiReviewNetworkRequests=0;
+function publicAiReviewConfig(){const {apiKey,...rest}=aiReviewSettings;return {...rest,hasApiKey:Boolean(apiKey)};}
+function aiReviewStatusLine(){
+  if(!aiReviewSettings.enabled)return "关闭。未调用任何模型，也没有网络请求。";
+  if(aiReviewSettings.provider==="local-mock"||!aiReviewSettings.networkAllowed||!aiReviewSettings.endpoint)return "开关已打开，但没有可用的外部端点；当前只准备离线说明，未请求网络。";
+  return "开关已打开，且允许按运行时配置请求外部模型。打开本报告本身不会自动发起请求。";
+}
+function refreshAiReviewButton(){const button=$("#aiReviewBtn");if(button)button.textContent=`AI 评审：${aiReviewSettings.enabled?"开":"关"}`;}
+window.kplConfigureAiReview=function(patch={}){
+  for(const key of ["enabled","provider","networkAllowed","endpoint","model","apiKey"])if(key in patch)aiReviewSettings[key]=patch[key];
+  refreshAiReviewButton();
+  return publicAiReviewConfig();
+};
+function buildAiReviewPrompt(analysis,fullBp={}){
+  const side=team=>{
+    const tendency=analysis.structuralTendency;
+    return {picks:(team==="blue"?fullBp.bluePicks:fullBp.redPicks)||analysis[team].profiles.map(profile=>({hero:profile.hero,lane:profile.lane})),bans:(team==="blue"?fullBp.blueBans:fullBp.redBans)||analysis.banAnalysis?.[team]?.bans||[],scoreBreakdown:analysis[team].scoreBreakdown,positionViability:analysis[team].positionViability,missingDuties:analysis[team].audit?.missingDuties||[],invade:analysis[team].audit?.duties?.invade??null,dutyPenalty:analysis[team].scoreBreakdown?.dutyConcurrency??null,phasePenalty:analysis[team].scoreBreakdown?.phaseWindows??null,phasePeak:analysis[team].phaseWindows?.peak||null,winConditions:teamWinConditions(analysis[team],analysis[team==="blue"?"red":"blue"]),lowSample:analysis[team].profiles.filter(profile=>profile.meta?.tier==="低样本"||profile.meta?.tier==="证据不足").map(profile=>({hero:profile.hero,tier:profile.meta.tier}))};
+  };
+  const facts={boundary:"结构倾向不是胜率，敏感区间不是统计置信区间。",tendency:{blue:analysis.blueProb,red:analysis.redProb,range:analysis.structuralTendency?.presentation?.range||null},bans:analysis.banAnalysis,blue:side("blue"),red:side("red")};
+  return {version:aiReviewSettings.promptVersion,kind:"post-draft-review",boundary:"这是规则引擎的结构倾向证据包，不是胜率、比赛结果或统计置信区间。",messages:[{role:"system",content:"你是 KPL 赛训复盘助手。只根据给定证据解释结构倾向、职责、时间窗、禁用和可行性。禁止把倾向指数说成胜率或统计置信区间，禁止编造样本或证据里没有的数值。"},{role:"user",content:JSON.stringify(facts)}],facts};
+}
+async function reviewWithLocalMock(prompt){return {provider:"local-mock",offline:true,text:`本地模拟评审：已接收蓝方 ${prompt.facts.blue.picks.length} 名、红方 ${prompt.facts.red.picks.length} 名选人。倾向指数 ${prompt.facts.tendency.blue}:${prompt.facts.tendency.red}，这不是胜率。`};}
+async function reviewWithOpenAiCompatible(prompt,config,fetchImpl){
+  const response=await fetchImpl(config.endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${config.apiKey}`},body:JSON.stringify({model:config.model||"default",messages:prompt.messages})});
+  if(!response?.ok)throw new Error(`AI 评审请求失败：${response?.status??"无响应"}`);
+  const body=await response.json();
+  return {provider:"openai-compatible",offline:false,text:body?.choices?.[0]?.message?.content||body?.text||""};
+}
+async function requestAiReview(analysis,fullBp={},config=aiReviewSettings,deps={}){
+  const active=config||aiReviewSettings;
+  if(!active.enabled)return {status:"disabled",networkRequests:aiReviewNetworkRequests,reason:"AI 赛后评审关闭；未调用 provider，也没有网络请求。"};
+  const prompt=buildAiReviewPrompt(analysis,fullBp);
+  if(active.provider==="local-mock")return {status:"completed",prompt,result:await reviewWithLocalMock(prompt),networkRequests:aiReviewNetworkRequests};
+  if(active.provider!=="openai-compatible")throw new Error("未知 AI 评审 provider");
+  if(!active.networkAllowed||!active.endpoint||!active.apiKey)return {status:"blocked",prompt,networkRequests:aiReviewNetworkRequests,reason:"外部评审未放行：需要运行时端点、密钥，且 networkAllowed 为真。密钥不得写入源码。"};
+  aiReviewNetworkRequests++;
+  return {status:"completed",prompt,result:await reviewWithOpenAiCompatible(prompt,active,deps.fetch||globalThis.fetch),networkRequests:aiReviewNetworkRequests};
+}
 function installTestApi(){
   if(!TEST_MODE) return;
   const clone=value=>JSON.parse(JSON.stringify(value));
@@ -5383,7 +5499,8 @@ function installTestApi(){
       ladderPositionAudit:typeof LADDER_POSITION_AUDIT==="undefined"?{}:LADDER_POSITION_AUDIT,
       dataRecordStatuses:typeof DATA_RECORD_STATUSES==="undefined"?[]:DATA_RECORD_STATUSES
     }),
-    evaluate:(bluePicks,redPicks)=>clone(evaluateLineups(clone(bluePicks),clone(redPicks))),
+    evaluate:(bluePicks,redPicks,options)=>clone(evaluateLineups(clone(bluePicks),clone(redPicks),clone(options||{}))),
+    aiReview:{config:()=>clone(publicAiReviewConfig()),prompt:(analysis,bp)=>clone(buildAiReviewPrompt(clone(analysis),clone(bp||{}))),request:(analysis,bp,config,deps)=>requestAiReview(clone(analysis),clone(bp||{}),config?clone(config):undefined,deps||{}),networkRequests:()=>aiReviewNetworkRequests},
     threatResponse:(allySide,enemySide,existingCounter=0)=>{
       if(typeof evaluateThreatResponses!=="function")throw new Error("通用威胁—应对引擎尚未安装");
       return clone(evaluateThreatResponses(clone(allySide),clone(enemySide),existingCounter));
