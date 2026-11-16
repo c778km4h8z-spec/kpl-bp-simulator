@@ -4,7 +4,7 @@
   "private": true,
   "description": "王者荣耀 KPL BP 模拟器的零第三方依赖浏览器回归测试",
   "scripts": {
-    "test": "node --test tests/regression.test.mjs tests/room.test.mjs",
+    "test": "node --test tests/regression.test.mjs tests/room.test.mjs tests/ai-review.test.mjs",
     "test:bp": "KPL_TEST_SUITE=bp,undo,yuanliu,modes,legacy node --test tests/regression.test.mjs",
     "test:data": "KPL_TEST_SUITE=lanes,data node --test tests/regression.test.mjs",
     "test:coverage": "KPL_TEST_SUITE=coverage,data,lanes,legacy node --test tests/regression.test.mjs",

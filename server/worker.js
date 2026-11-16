@@ -4,6 +4,9 @@ import {
   createRoom,generateRoomCode,isRoomCode,handleMessage,handleDeadline,
   isExpired,nextAlarmAt,publicView,migrateRoom,allowRoomCreate,TURN_SECONDS_OPTIONS
 } from "./room-core.js";
+import {
+  allowAiReview,parseReviewRequestBody,publicErrorMessage,reviewWithDeepSeek
+} from "./ai-review.js";
 
 const MAX_MESSAGE_BYTES=2048;
 const MAX_CONNECTIONS=64;
@@ -33,6 +36,25 @@ export default {
         if(res.status===201) return json({code},201);
       }
       return json({error:"无法分配房间号，请重试。"},503);
+    }
+    if(url.pathname==="/api/ai-review"&&request.method==="POST"){
+      const ip=request.headers.get("CF-Connecting-IP")||"local";
+      const limiter=env.ROOMS.get(env.ROOMS.idFromName("ai-review-rate-limit"));
+      const gate=await limiter.fetch("https://room/ai-rate-limit",{method:"POST",headers:{"CF-Connecting-IP":ip}});
+      const gateBody=await gate.json().catch(()=>({}));
+      if(gate.status===429){
+        return json({error:gateBody.error||"今日 AI 评审次数已用完（每个网络地址每天 20 次）。",remaining:0},429);
+      }
+      const raw=await request.text();
+      const parsed=parseReviewRequestBody(raw);
+      if(parsed.error) return json({error:parsed.error},parsed.status||400);
+      try{
+        const result=await reviewWithDeepSeek({apiKey:env.DEEPSEEK_API_KEY,messages:parsed.messages});
+        return json({...result,remaining:gateBody.remaining??null});
+      }catch(error){
+        const status=error.status||502;
+        return json({error:publicErrorMessage(error),remaining:gateBody.remaining??null},status);
+      }
     }
     const match=url.pathname.match(/^\/api\/rooms\/([^/]+)\/(ws|info)$/);
     if(match){
@@ -69,6 +91,14 @@ export class BpRoom extends DurableObject {
       stored[ip]=verdict.hits;
       await this.ctx.storage.put("createHits",stored);
       return json({ok:verdict.ok,error:verdict.ok?null:"创建房间过于频繁，请稍后再试。"},verdict.ok?200:429);
+    }
+    if(url.pathname==="/ai-rate-limit"){
+      const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+      const stored=(await this.ctx.storage.get("aiHits"))||{};
+      const verdict=allowAiReview(stored[ip]||[],now);
+      stored[ip]=verdict.hits;
+      await this.ctx.storage.put("aiHits",stored);
+      return json({ok:verdict.ok,remaining:verdict.remaining,error:verdict.ok?null:"今日 AI 评审次数已用完（每个网络地址每天 20 次）。"},verdict.ok?200:429);
     }
     if(url.pathname==="/init"){
       if(this.room&&!isExpired(this.room,now)) return json({error:"exists"},409);

@@ -27,6 +27,8 @@
 ## 二、AI 赛训评审
 
 > 2026-11-16：已加入默认关闭的前端契约脚手架：`AI_REVIEW_CONFIG`、可插拔 local-mock provider，以及由完整 BP（含 Ban）和规则引擎结构化输出构造的 prompt。它不联网、不含 API Key、不生成胜率；任务持久化、检索和真实 provider 仍属于后续里程碑。
+>
+> 2026-11-16 晚：已正式接入 DeepSeek `deepseek-flash`（推理 + 搜索），密钥只在 Worker secret `DEEPSEEK_API_KEY`，每个网络地址每天 20 次。页面开关默认打开；测试模式打开报告不会自动联网。
 
 ### 目标
 

@@ -711,13 +711,15 @@ async function evaluationSuite(ctx,suite){
     assertion(plain.rawScoreDiff===withBans.rawScoreDiff,"禁用复盘被错误包装为结构倾向/胜率加分");
   });
 
-  await runCase(suite,"AI 赛后脚手架默认关闭且零网络请求",async()=>{
-    let called=0;
-    const fetchImpl=()=>{called++;throw new Error("network");};
+  await runCase(suite,"AI 赛后评审默认走服务器且关闭时零网络请求",async()=>{
+    let called=0,lastInit=null;
+    const fetchImpl=(url,init)=>{called++;lastInit={url,init};throw new Error("network");};
     const a=ctx.api().evaluate(evaluationDraft("廉颇","赵云","王昭君","后羿","张飞"),evaluationDraft("吕布","镜","弈星","公孙离","牛魔")),before=ctx.api().aiReview.networkRequests();
-    const result=await ctx.api().aiReview.request(a,{},{enabled:false,provider:"openai-compatible",networkAllowed:true,endpoint:"https://example.invalid",apiKey:"runtime-secret"},{fetch:fetchImpl});
+    const cfg=ctx.api().aiReview.config();
+    assertion(cfg.enabled===true&&cfg.provider==="worker-deepseek"&&cfg.endpoint==="/api/ai-review"&&cfg.hasApiKey===false&&!Object.prototype.hasOwnProperty.call(cfg,"apiKey"),"AI 评审默认不是服务器通道，或公开配置泄漏了密钥");
+    const disabled=await ctx.api().aiReview.request(a,{},{enabled:false,provider:"worker-deepseek",networkAllowed:true,endpoint:"/api/ai-review"},{fetch:fetchImpl});
     const prompt=ctx.api().aiReview.prompt(a,{bluePicks:a.blue.profiles,redPicks:a.red.profiles});
-    assertion(ctx.api().aiReview.config().enabled===false&&result.status==="disabled","AI 评审默认未关闭");
+    assertion(disabled.status==="disabled","关闭后仍然发起了评审");
     assertion(called===0&&ctx.api().aiReview.networkRequests()===before,"关闭 AI 时发生了网络请求");
     assertion(prompt.messages?.length>=2&&prompt.boundary.includes("不是胜率"),"评审请求没有包含提示词和边界");
     assertion(!JSON.stringify(prompt).includes("runtime-secret")&&!JSON.stringify(ctx.api().aiReview.config()).includes("apiKey"),"提示词或公开配置泄漏了密钥");
@@ -725,21 +727,44 @@ async function evaluationSuite(ctx,suite){
     assertion(local.status==="completed"&&local.result.offline===true&&called===0&&ctx.api().aiReview.networkRequests()===before,"本地模拟评审访问了网络");
     const blocked=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"openai-compatible",networkAllowed:false,endpoint:"https://example.invalid",apiKey:"runtime-secret"},{fetch:fetchImpl});
     assertion(blocked.status==="blocked"&&called===0,"未放行的外部评审仍然发出了请求");
-    const completed=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"openai-compatible",networkAllowed:true,endpoint:"https://example.invalid/v1/chat",model:"test",apiKey:"runtime-only"},{fetch:async()=>({ok:true,json:async()=>({choices:[{message:{content:"复盘"}}]})})});
-    assertion(completed.status==="completed"&&completed.result.text==="复盘"&&ctx.api().aiReview.networkRequests()===before+1,"注入的 fetch 没有被调用一次");
+    const worker=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"worker-deepseek",networkAllowed:true,endpoint:"/api/ai-review"},{fetch:async(url,init)=>({ok:true,json:async()=>({text:"服务器复盘",citations:[{url:"https://pvp.qq.com/news",title:"公告"}],remaining:19,provider:"deepseek-flash"})})});
+    assertion(worker.status==="completed"&&worker.result.text==="服务器复盘"&&worker.result.citations[0].url==="https://pvp.qq.com/news"&&worker.remaining===19&&ctx.api().aiReview.networkRequests()===before+1,"服务器通道没有被调用一次");
+    const completed=await ctx.api().aiReview.request(a,{},{enabled:true,provider:"openai-compatible",networkAllowed:true,endpoint:"https://example.invalid/v1/chat",model:"test",apiKey:"runtime-only"},{fetch:async(url,init)=>{lastInit={url,init};return {ok:true,json:async()=>({choices:[{message:{content:"复盘"}}]})}}});
+    assertion(completed.status==="completed"&&completed.result.text==="复盘"&&ctx.api().aiReview.networkRequests()===before+2,"注入的 fetch 没有被调用一次");
     assertion(!JSON.stringify(ctx.api().aiReview.config()).includes("runtime-only"),"测试密钥被写回页面配置");
   });
 
-  await runCase(suite,"AI 评审开关默认关闭且点击后才改变配置",()=>{
+  await runCase(suite,"AI 评审开关默认打开且点击后可关闭",()=>{
     const button=ctx.win().document.querySelector("#aiReviewBtn");
-    assertion(button&&button.textContent.includes("关")&&ctx.api().aiReview.config().enabled===false,"页面开关默认不是关闭");
+    assertion(button&&button.textContent.includes("开")&&ctx.api().aiReview.config().enabled===true,"页面开关默认不是打开");
     button.click();
     try{
-      assertion(ctx.api().aiReview.config().enabled===true&&button.textContent.includes("开"),"开关没有改变实际配置");
+      assertion(ctx.api().aiReview.config().enabled===false&&button.textContent.includes("关"),"开关没有改变实际配置");
     }finally{
-      if(ctx.api().aiReview.config().enabled)button.click();
+      if(!ctx.api().aiReview.config().enabled)button.click();
     }
-    assertion(ctx.api().aiReview.config().enabled===false,"开关无法关回");
+    assertion(ctx.api().aiReview.config().enabled===true,"开关无法开回");
+  });
+
+  await runCase(suite,"测试模式打开报告不会自动请求 AI",async()=>{
+    let called=0;
+    const original=ctx.win().fetch;
+    ctx.win().fetch=()=>{called++;throw new Error("network");};
+    const fixture=ctx.reset(),game=fixture.games[0];
+    game.blue.picks=evaluationDraft("廉颇","赵云","王昭君","后羿","张飞");
+    game.red.picks=evaluationDraft("吕布","镜","弈星","公孙离","牛魔");
+    game.stepIndex=20;game.complete=true;
+    const before=ctx.api().aiReview.networkRequests();
+    try{
+      ctx.api().replaceState(fixture);
+      await Promise.resolve(ctx.win().showDraftEvaluation());
+      const card=ctx.win().document.querySelector("#aiReviewCard");
+      assertion(card&&card.textContent.includes("测试模式"),"测试模式报告没有说明不会自动请求模型",card?.textContent||"");
+      assertion(called===0&&ctx.api().aiReview.networkRequests()===before,"测试模式打开报告时自动请求了 AI");
+    }finally{
+      ctx.win().fetch=original;
+      ctx.win().closeModal();
+    }
   });
 
   await runCase(suite,"真实职业阵容可通过可行性且别名归一",()=>{

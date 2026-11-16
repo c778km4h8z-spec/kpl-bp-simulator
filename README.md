@@ -154,20 +154,9 @@ v4 可以单独处理左右选手席的头像、昵称和更细的分路标识�
 - 王维是真实英雄：中路法师，2026-09-23 随 S45「月照长安」上线（[官方公告](https://pvp.qq.com/gicp/news/651/808620.html)）。机制尚未逐项复核，保持 `notImported` 和中性数值。
 - 「蚩姹」会归一到官方名「蚩奼」，不另建一名英雄。
 - 卢雅那、王维都晚于巅峰千强查询日 2026-07-20，巅峰和分路记录是 `unavailable`，没有估算胜率。职业统计窗口仍是 2025-07-21 至 2026-07-21。2026 夏季赛 7 月 11 日之后和 2026 年度总决赛没有拿到可逐英雄核验的公开表，所以没有延长窗口，也没有把缺失写成 0 场。莱西奥的机制画像来自技能说明，职业样本仍是 `notImported`。
-- 赛后 AI 评审默认关闭。页面「更多」里的开关只切换是否准备评审；关闭时不会调用模型，也不会发网络请求。源码里没有 API Key。
-
-启用外部评审时，在浏览器控制台写入当次配置，不要把密钥提交进仓库：
-
-```js
-kplConfigureAiReview({
-  enabled: true,
-  provider: "openai-compatible",
-  networkAllowed: true,
-  endpoint: "https://your-endpoint.example/v1/chat/completions",
-  model: "your-model",
-  apiKey: "只放在当次页面，不要写入源码"
-});
-```
+- 赛后 AI 评审默认打开。生成报告时，浏览器只请求同源的 `/api/ai-review`；Worker 使用环境变量 `DEEPSEEK_API_KEY` 调用 DeepSeek 的 `deepseek-flash`（推理开启 + 网页搜索）。源码和页面里都没有 API Key。
+- 每个网络地址每天 20 次。次数用完会提示，不会再向 DeepSeek 发请求。页面「更多」里的开关可以随时关掉；关掉后不调用模型，也不发网络请求。
+- 密钥写入：`printf '%s' "$DEEPSEEK_API_KEY" | wrangler secret put DEEPSEEK_API_KEY --name kpl-bp-simulator`
 
 `provider: "local-mock"` 只在本地根据规则引擎证据包生成说明，不访问网络。测试注入假的 `fetch`，不会打到付费接口。
 
