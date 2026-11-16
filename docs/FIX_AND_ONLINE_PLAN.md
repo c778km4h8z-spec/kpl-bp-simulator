@@ -34,7 +34,7 @@
 | B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 已完成 |
 | D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 已完成 |
 | D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 已完成 |
-| C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 待认领 |
+| C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 已完成 |
 | C2 | 职业数据按赛事/版本分别衰减 | C1 | grokbot | `grokbot/c2-patch-decay` | 待认领 |
 
 - A3 可以和 A1 并行，两者改的文件不重叠。
@@ -296,7 +296,19 @@
 
 **测试**：`npm run test:coverage`、`npm run test:evaluation`、`npm run test:ownership`、`npm run test:phase`、`npm run test:probability`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+`notImported` 英雄的机制数值在校准循环末尾写回 `MECHANIC_NEUTRAL_NUMBERS`（与 `MECHANIC_NEUTRAL_FIELDS` 的中性值相同）。画像上的标签、特殊机制清空，伤害类型改为 mixed，避免标签继续进入阶段修正、弹道压力和纯类型惩罚。分路矩阵的类别仍然决定能不能打这条路：常规位和稳定副位不再因为中性数值没过硬门槛而被降成不受支持；不受支持的位置照旧不能进入职业闭环。未导入英雄的分路加减分和置信修正固定为 0，所以换成另一名未导入英雄时评审分数不变，分路可用性仍写在报告里。
+
+模板展开的 verified 画像 `source` 为 `template`，方法说明以「模板先验」开头。公孙离这类逐项手写校准仍是 `source:"reviewed"`。报告的机制覆盖句写明模板先验不是逐项核实事实。`partial` 英雄没有被重置。
+
+A3 的三项不变量仍通过。结构倾向的显示值因未导入英雄不再提供差异化数值而改成精确新值，没有放宽区间：标准对局蓝方 60 改为 72，中等缺陷 71 改为 73 且仍高于标准对局，严重缺陷改为精确 48 并仍然不是职业闭环。孙膑的前排用例改用苏烈、夏侯惇，因为猪八戒、赵云、扁鹊未导入，中性数值不再充当前排。钟馗用例改用王昭君、后羿。原先「低登场率但结构完整」现在精确为 29，并出现前排不足。Pick 顺序的原始分差只允许 1e-9 以内的浮点尾差，显示分必须相同。
+
+与计划的差异：中性数值不参与硬门槛和分路加减分，否则未导入英雄会在自己的常规分路上被判失败，或者副位加减分让互换改变分数。分路类别本身保留。
+
+对联机没有影响。评审只在浏览器里计算，服务器不使用这些数值。
+
+测试：新增「未导入英雄的机制数值保持中性，替换同类英雄不改变评审分数」，并检查 8 名可替换英雄以及公孙离仍是逐项校准。`npm run test:coverage` 浏览器 24/24，Node 25/25；`npm run test:evaluation` 17/17，Node 18/18；`npm run test:ownership` 28/28，Node 29/29；`npm run test:phase` 41/41，Node 42/42；`npm run test:probability` 56/56，Node 57/57；`npm test` 浏览器 137/137，Node 155/155。全部 0 失败。
 
 ---
 

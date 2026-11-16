@@ -770,6 +770,38 @@ async function evaluationSuite(ctx,suite){
     finiteTree(first,"evaluation");
   });
 
+  await runCase(suite,"未导入英雄的机制数值保持中性，替换同类英雄不改变评审分数",()=>{
+    const api=ctx.api(),heroes=api.definitions().heroes,neutral=api.definitions().mechanicNeutral,evidence=api.coverage().mechanics;
+    const pending=heroes.filter(hero=>evidence[hero.name]?.status==="notImported");
+    assertion(pending.length>=4,"未导入英雄不足 4 名");
+    const lanes=["top","jungle","mid","farm","roam"];
+    const sameLane=(hero,lane)=>hero.primaryLane===lane||(hero.lanes||[]).includes(lane);
+    const picks=[];
+    for(const lane of lanes){
+      const hero=pending.find(item=>sameLane(item,lane)&&!picks.some(pick=>pick.hero===item.name));
+      assertion(hero,`${lane} 没有可放的未导入英雄`);
+      picks.push({hero:hero.name,lane});
+    }
+    const reviewed=ctx.api().evaluate(picks,picks.map(pick=>({...pick})));
+    for(const profile of reviewed.blue.profiles){
+      assertion(profile.mechanics.evidence.status==="notImported",`${profile.hero} 不是未导入`);
+      for(const [group,numbers] of Object.entries(neutral)){
+        for(const [key,value] of Object.entries(numbers)) assertion(profile.mechanics[group][key]===value,`${profile.hero} 的 ${group}.${key} 不是中性值`);
+      }
+    }
+    const replacements=pending.filter(hero=>hero.name!==picks[0].hero&&sameLane(hero,picks[0].lane)).slice(0,8);
+    assertion(replacements.length>=3,"可替换的未导入英雄不足 3 名");
+    for(const replacement of replacements){
+      const swapped=picks.map((pick,index)=>index===0?{hero:replacement.name,lane:pick.lane}:pick);
+      const again=ctx.api().evaluate(swapped,picks);
+      assertion(again.blue.finalScore===reviewed.blue.finalScore&&again.rawScoreDiff===reviewed.rawScoreDiff,`把${picks[0].hero}换成${replacement.name}改变了评审分数`,JSON.stringify({before:reviewed.blue.finalScore,after:again.blue.finalScore,rawBefore:reviewed.rawScoreDiff,rawAfter:again.rawScoreDiff}));
+    }
+    const template=Object.entries(evidence).find(([,record])=>record.source==="template");
+    assertion(template&&String(template[1].method).includes("模板先验"),"模板展开的画像没有标明模板先验");
+    const handReviewed=evidence["公孙离"];
+    assertion(handReviewed&&handReviewed.source==="reviewed"&&!String(handReviewed.method).includes("模板先验"),"逐项校准被标成模板先验",JSON.stringify(handReviewed));
+  });
+
   await runCase(suite,"固定种子多阵容压力测试保持对称和有限",()=>{
     const lanes=["top","jungle","mid","farm","roam"],heroes=defs().heroes,cap=defs().scoringCaps.counter,dutyCap=defs().scoringCaps.dutyConcurrency,ownershipCoverage={resolvedByBackup:0,naturallyResolved:0,absoluteGap:0};
     const makeDraft=(seed,used)=>lanes.map((lane,laneIndex)=>{
