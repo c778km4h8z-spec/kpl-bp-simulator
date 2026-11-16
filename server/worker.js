@@ -2,7 +2,7 @@
 import {DurableObject} from "cloudflare:workers";
 import {
   createRoom,generateRoomCode,isRoomCode,handleMessage,handleDeadline,
-  isExpired,nextAlarmAt,publicView,TURN_SECONDS_OPTIONS
+  isExpired,nextAlarmAt,publicView,migrateRoom,allowRoomCreate,TURN_SECONDS_OPTIONS
 } from "./room-core.js";
 
 const MAX_MESSAGE_BYTES=2048;
@@ -18,10 +18,18 @@ export default {
     if(url.pathname==="/api/rooms"&&request.method==="POST"){
       const body=await request.json().catch(()=>({}));
       const turnSeconds=TURN_SECONDS_OPTIONS.includes(Number(body.turnSeconds))?Number(body.turnSeconds):0;
+      const firstSide=body.firstSide==="red"?"red":"blue";
+      const ip=request.headers.get("CF-Connecting-IP")||"local";
+      const limiter=env.ROOMS.get(env.ROOMS.idFromName("create-rate-limit"));
+      const gate=await limiter.fetch("https://room/rate-limit",{method:"POST",headers:{"CF-Connecting-IP":ip}});
+      if(gate.status===429){
+        const denied=await gate.json().catch(()=>({}));
+        return json({error:denied.error||"创建房间过于频繁，请稍后再试。"},429);
+      }
       for(let attempt=0;attempt<5;attempt++){
         const code=generateRoomCode(()=>crypto.getRandomValues(new Uint32Array(1))[0]/2**32);
         const stub=env.ROOMS.get(env.ROOMS.idFromName(code));
-        const res=await stub.fetch("https://room/init",{method:"POST",body:JSON.stringify({code,turnSeconds})});
+        const res=await stub.fetch("https://room/init",{method:"POST",body:JSON.stringify({code,turnSeconds,firstSide})});
         if(res.status===201) return json({code},201);
       }
       return json({error:"无法分配房间号，请重试。"},503);
@@ -42,16 +50,30 @@ export class BpRoom extends DurableObject {
   constructor(ctx,env){
     super(ctx,env);
     this.room=null;
-    ctx.blockConcurrencyWhile(async()=>{ this.room=(await ctx.storage.get("room"))||null; });
+    ctx.blockConcurrencyWhile(async()=>{
+      const stored=await ctx.storage.get("room");
+      if(!stored){ this.room=null; return; }
+      const raw=JSON.stringify(stored);
+      this.room=migrateRoom(stored);
+      if(JSON.stringify(this.room)!==raw) await ctx.storage.put("room",this.room);
+    });
   }
 
   async fetch(request){
     const url=new URL(request.url);
     const now=Date.now();
+    if(url.pathname==="/rate-limit"){
+      const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+      const stored=(await this.ctx.storage.get("createHits"))||{};
+      const verdict=allowRoomCreate(stored[ip]||[],now);
+      stored[ip]=verdict.hits;
+      await this.ctx.storage.put("createHits",stored);
+      return json({ok:verdict.ok,error:verdict.ok?null:"创建房间过于频繁，请稍后再试。"},verdict.ok?200:429);
+    }
     if(url.pathname==="/init"){
       if(this.room&&!isExpired(this.room,now)) return json({error:"exists"},409);
-      const {code,turnSeconds}=await request.json();
-      this.room=createRoom({code,now,turnSeconds});
+      const {code,turnSeconds,firstSide}=await request.json();
+      this.room=createRoom({code,now,turnSeconds,firstSide});
       await this.persist();
       return json({code},201);
     }
@@ -69,10 +91,10 @@ export class BpRoom extends DurableObject {
   }
 
   presence(){
-    const result={blue:false,red:false,spectators:0};
+    const result={A:false,B:false,spectators:0};
     for(const ws of this.ctx.getWebSockets()){
       const att=ws.deserializeAttachment()||{};
-      if(att.seat==="blue"||att.seat==="red") result[att.seat]=true;
+      if(att.seat==="A"||att.seat==="B") result[att.seat]=true;
       else if(att.seat==="spectator") result.spectators++;
     }
     return result;
