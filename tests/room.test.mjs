@@ -124,6 +124,32 @@ test("撤销需要对方同意；拒绝、取消、自批都按规则处理",()=
   assert.equal(ctx.room.state.teams.redName,"夜雨");
 });
 
+test("findSeriesConflicts 只报告普通局同队跨局重复",()=>{
+  const fresh=R.createFreshState();
+  assert.deepEqual(R.findSeriesConflicts(fresh),[]);
+  const s=R.createFreshState();
+  s.games[0].blue.picks[0].hero="廉颇";
+  s.games[2].blue.picks[1].hero="廉颇";
+  s.games[4].blue.picks[0].hero="廉颇";
+  s.games[2].red.picks[0].hero="廉颇";
+  s.games[6].mode="peak";
+  s.games[6].blue.picks[0].hero="廉颇";
+  s.games[6].red.picks[0].hero="廉颇";
+  s.games[1].blue.picks[0].hero="小乔";
+  s.games[0].blue.bans[0]="赵云";
+  s.games[1].blue.bans[0]="赵云";
+  assert.deepEqual(R.findSeriesConflicts(s),[
+    {team:"blue",hero:"廉颇",games:[0,2]},
+    {team:"blue",hero:"廉颇",games:[0,4]}
+  ]);
+  const hole=R.createFreshState();
+  hole.games[0].complete=false;
+  hole.games[1].complete=true;
+  hole.gameIndex=1;
+  assert.equal(R.nextGame(hole).code,"previous-game-incomplete");
+  assert.equal(R.firstIncompleteBefore(hole,1),0);
+});
+
 test("进入下一局后不能撤销回上一局",()=>{
   const ctx=seated();
   let guard=0;

@@ -110,6 +110,32 @@ async function bpSuite(ctx,suite){
     assertion(doc.querySelector("#nowStep").textContent.includes("红方"),"阶段提示未显示红方");
   });
 
+  await runCase(suite,"未完成前序对局不能进入后一局，也不会跨局重复选用",()=>{
+    ctx.reset();
+    const tabs=()=>[...ctx.win().document.querySelectorAll("#gameTabs .tab")];
+    tabs()[1].click();
+    assertion(ctx.state().gameIndex===0,"未完成第 1 局时进入了第 2 局");
+    assertion(tabs()[1].classList.contains("locked"),"不能进入的局没有锁定样式");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("请先完成第 1 局"),"没有提示先完成第 1 局");
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    assertion(ctx.state().games[0].blue.picks[0].hero==="廉颇","蓝方没有在第 1 局选中廉颇");
+    tabs()[1].click();
+    assertion(ctx.state().gameIndex===0,"选完廉颇后仍能进入第 2 局");
+    const used=ctx.state().games.flatMap(g=>[...g.blue.picks,...g.red.picks].map(p=>p.hero).filter(Boolean));
+    assertion(used.filter(n=>n==="廉颇").length===1,"出现跨局重复选用廉颇");
+    assertion(window.KPL_BP_RULES.findSeriesConflicts(ctx.state()).length===0,"未进入后一局时误报跨局冲突");
+    ctx.win().nextGame();
+    ctx.win().document.querySelector("#confirmAction").click();
+    const g1=ctx.state().games[0];
+    assertion(ctx.state().gameIndex===1&&g1.complete,"强制进入下一局没有把本局标成完成");
+    assertion(g1.blue.picks.slice(1).every(p=>!p.hero)&&g1.blue.bans[4]===null,"强制完成填上了没选的空位");
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    assertion(ctx.status("廉颇").disabled&&ctx.status("廉颇").reason==="己方已用","进入第 2 局后蓝方仍能再选廉颇");
+    tabs()[0].click();
+    assertion(ctx.state().gameIndex===0,"已完成的更早对局不能回去查看");
+  });
+
   await runCase(suite,"历史英雄仍可进入任一方 Ban 池",()=>{
     ctx.reset();
     const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"鲁班大师",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=1;fixture.games[1].stepIndex=0;
@@ -156,11 +182,19 @@ async function undoSuite(ctx,suite){
   });
 
   await runCase(suite,"切换对局后撤销不会污染其他局",()=>{
-    ctx.reset();ctx.runActions(1);const g1=clone(ctx.state().games[0]);
-    ctx.win().setGameIndex(1);ctx.win().undo();
+    ctx.reset();ctx.runActions(1);
+    ctx.win().nextGame();
+    ctx.win().document.querySelector("#confirmAction").click();
+    assertion(ctx.state().gameIndex===1&&ctx.state().games[0].complete,"强制进入下一局失败");
+    const completed=clone(ctx.state().games[0]);
+    ctx.win().undo();
     const after=ctx.state();
     assertion(after.gameIndex===1,"撤销把界面跳回其他局");
-    assertion(equal(after.games[0],g1),"撤销错误改写其他局数据");
+    assertion(equal(after.games[0],completed),"撤销错误改写其他局数据");
+    ctx.win().setGameIndex(0);
+    assertion(ctx.state().gameIndex===0,"已完成的对局不能回去查看");
+    ctx.win().undo();
+    assertion(equal(ctx.state().games[0],completed),"回到已完成对局后撤销改写了该局");
   });
 }
 
@@ -403,7 +437,10 @@ async function modeSuite(ctx,suite){
   });
 
   await runCase(suite,"重置整场比赛清空所有模式状态",()=>{
-    ctx.reset();ctx.runActions(6);ctx.win().setGameIndex(6);ctx.runActions(2);ctx.win().resetAll();
+    ctx.reset();ctx.runActions(6);
+    const fixture=ctx.state();fixture.gameIndex=6;
+    ctx.api().replaceState(fixture);
+    ctx.runActions(2);ctx.win().resetAll();
     ctx.win().document.querySelector("#confirmAction").click();
     const state=ctx.state();
     assertion(state.gameIndex===0,"重置后未回到 G1");

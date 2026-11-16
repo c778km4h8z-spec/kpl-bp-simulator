@@ -27,7 +27,7 @@
 | 批次 | 内容 | 依赖 | 执行者 | 分支 | 状态 |
 |---|---|---|---|---|---|
 | A3 | 查清 3 项失败测试 | — | grokbot | `grokbot/a3-failing-tests` | 已完成 |
-| A1 | 单机按顺序推进，消除跳局重复选用 | — | grokbot | `grokbot/a1-series-order` | 待认领 |
+| A1 | 单机按顺序推进，消除跳局重复选用 | — | grokbot | `grokbot/a1-series-order` | 已完成 |
 | A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 待认领 |
 | A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 待认领 |
 | B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 待认领 |
@@ -98,7 +98,13 @@
 - 新增 `findSeriesConflicts` 的单元断言：放在 parity 套件，或在 `tests/room.test.mjs` 新增用例。
 - 跑 `npm run test:bp`、`npm run test:parity`、`npm run test:room`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+按 2026-11-16 的产品规则实现。只有更早的每一局都已完成，才能进入后面的局；已完成或更早的局可以回去查看，重选 Ban 和调整分路仍走原来的规则。点还不能进的局只加锁定样式并提示「请先完成第 N 局」，不切换。强制进入下一局仍会把当前局标成完成，没选的空位保持空。`shared/bp-rules.js` 新增 `findSeriesConflicts`：普通局里同一方跨局重复选用，返回 `[{team, hero, games:[i,j]}]`，每局都与第一次选用配对；G7 巅峰对决、Ban、同一局内重复都不计入。
+
+与计划的差异：服务端本来就调用共享的 `nextGame`，所以那里也在当前局已完成、但更早有未完成局时返回 `previous-game-incomplete`。单机 `goToNextGame` 用同一条件。联机点标签时，若更早的局没完成，先提示顺序，否则仍是「联机对局按顺序进行，由房间统一切换。」回看已完成的局留给 D1。两条旧测试原先用 `setGameIndex` 直接跳局：撤销用例改成强制完成后再进下一局；重置用例用 `replaceState` 把 `gameIndex` 放到 G7，因为界面不再允许跳局。`findSeriesConflicts` 的单测放在 `tests/room.test.mjs`。
+
+测试：`npm run test:room` 15/15；`npm run test:bp` 浏览器 31/31；`npm run test:parity` 浏览器 3/3；`npm test` 浏览器 127/127，Node 143/143，失败 0。对联机的影响只是服务端拒绝「当前局已完成但前面有洞」的 `next-game`；按顺序打完再进下一局的房间不变。
 
 ---
 

@@ -158,9 +158,35 @@ function setLane(state,team,pickIndex,lane){
   return {ok:true,state:next};
 }
 
+function firstIncompleteBefore(state,index){
+  for(let i=0;i<index&&i<state.games.length;i++) if(!state.games[i].complete) return i;
+  return -1;
+}
+// 普通局里同一方跨局重复选用。G7 巅峰对决不参与。同一英雄出现在多局时，每局都与第一次选用配对。
+function findSeriesConflicts(state){
+  const conflicts=[];
+  for(const team of TEAMS){
+    const firstGame=new Map();
+    for(let i=0;i<state.games.length;i++){
+      const game=state.games[i];
+      if(!game||game.mode==="peak") continue;
+      const seen=new Set();
+      for(const pick of game[team].picks){
+        const hero=pick&&pick.hero;
+        if(!hero||seen.has(hero)) continue;
+        seen.add(hero);
+        if(firstGame.has(hero)) conflicts.push({team,hero,games:[firstGame.get(hero),i]});
+        else firstGame.set(hero,i);
+      }
+    }
+  }
+  return conflicts;
+}
 function nextGame(state){
   if(!currentGame(state).complete) return fail("game-not-complete","本局 BP 还没完成。");
   if(state.gameIndex>=GAME_COUNT-1) return fail("series-complete","已经是 BO7 最后一局。");
+  const blocked=firstIncompleteBefore(state,state.gameIndex);
+  if(blocked!==-1) return fail("previous-game-incomplete",`请先完成第 ${blocked+1} 局`);
   const next=clone(state);
   next.gameIndex++;
   return {ok:true,state:next};
@@ -169,6 +195,6 @@ function nextGame(state){
 root.KPL_BP_RULES=Object.freeze({
   NORMAL_STEPS,PEAK_STEPS,LANE_KEYS,LANE_NAMES,TEAMS,GAME_COUNT,
   heroList,heroByName,createGame,createFreshState,currentGame,currentStep,stepsFor,
-  usedByTeamBefore,heroStatus,applyHero,applyTimeout,setLane,nextGame,picksLocked
+  usedByTeamBefore,heroStatus,applyHero,applyTimeout,setLane,nextGame,picksLocked,findSeriesConflicts,firstIncompleteBefore
 });
 })(typeof globalThis!=="undefined"?globalThis:this);

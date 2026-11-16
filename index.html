@@ -106,6 +106,7 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 }
 .tab.active{color:#111;background:linear-gradient(180deg,#FFE6A5,#D8A84E);border-color:transparent;font-weight:800}
 .tab.done{color:var(--text);border-color:rgba(82,215,144,.45);background:rgba(82,215,144,.13)}
+.tab.locked{opacity:.42;cursor:not-allowed}
 .now{
   display:flex;align-items:center;justify-content:center;gap:10px;
   font-weight:800;
@@ -1683,6 +1684,10 @@ function usedByTeamBefore(team, uptoGameIndex=state.gameIndex){
   }
   return used;
 }
+function firstIncompleteBefore(index){
+  for(let i=0;i<index&&i<state.games.length;i++) if(!state.games[i].complete) return i;
+  return -1;
+}
 function teamHasHeroFamily(game,team,family){
   if(!family) return false;
   return game[team].picks.some(pick=>heroByName(pick?.hero)?.family===family);
@@ -1978,6 +1983,7 @@ function nextGame(){
       message:"本局 BP 还没完成。继续后，本局会被标记为已完成。",
       confirmText:"继续",
       onConfirm:()=>{
+        if(firstIncompleteBefore(state.gameIndex)!==-1) return goToNextGame();
         g.complete=true;
         goToNextGame();
       }
@@ -1986,6 +1992,9 @@ function nextGame(){
   goToNextGame();
 }
 function goToNextGame(){
+  const blocked=firstIncompleteBefore(state.gameIndex);
+  if(blocked!==-1) return toast(`请先完成第 ${blocked+1} 局`);
+  if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
   state.gameIndex++;
   // 撤销只作用于当前局；进入新局后不允许旧快照把界面和数据跳回上一局。
   undoStack=[];
@@ -2008,8 +2017,15 @@ function resetAll(){
   });
 }
 function setGameIndex(i){
-  if(online){ if(i!==state.gameIndex) toast("联机对局按顺序进行，由房间统一切换。"); return; }
-  if(i!==state.gameIndex) undoStack=[];
+  if(!Number.isInteger(i)||i<0||i>=state.games.length) return;
+  if(i===state.gameIndex){
+    editingBan=null;clearPendingHero();save();render();
+    return;
+  }
+  const blocked=firstIncompleteBefore(i);
+  if(blocked!==-1) return toast(`请先完成第 ${blocked+1} 局`);
+  if(online) return toast("联机对局按顺序进行，由房间统一切换。");
+  undoStack=[];
   state.gameIndex=i; editingBan=null;clearPendingHero(); save(); render();
 }
 function teamLabel(team){ return team==="blue" ? state.teams.blueName : state.teams.redName; }
@@ -2095,9 +2111,14 @@ function renderTabs(){
   const wrap=$("#gameTabs");
   wrap.innerHTML="";
   state.games.forEach((g,i)=>{
+    const blocked=firstIncompleteBefore(i);
     const b=document.createElement("button");
-    b.className="tab"+(i===state.gameIndex?" active":"")+(g.complete?" done":"");
+    b.className="tab"+(i===state.gameIndex?" active":"")+(g.complete?" done":"")+(blocked!==-1?" locked":"");
     b.textContent = i===6 ? "G7巅峰" : "G"+(i+1);
+    if(blocked!==-1){
+      b.title=`请先完成第 ${blocked+1} 局`;
+      b.setAttribute("aria-disabled","true");
+    }
     b.onclick=()=>setGameIndex(i);
     wrap.appendChild(b);
   });
