@@ -110,6 +110,73 @@ async function bpSuite(ctx,suite){
     assertion(doc.querySelector("#nowStep").textContent.includes("红方"),"阶段提示未显示红方");
   });
 
+  await runCase(suite,"未完成前序对局不能进入后一局，也不会跨局重复选用",()=>{
+    ctx.reset();
+    const tabs=()=>[...ctx.win().document.querySelectorAll("#gameTabs .tab")];
+    tabs()[1].click();
+    assertion(ctx.state().gameIndex===0,"未完成第 1 局时进入了第 2 局");
+    assertion(tabs()[1].classList.contains("locked"),"不能进入的局没有锁定样式");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("请先完成第 1 局"),"没有提示先完成第 1 局");
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    assertion(ctx.state().games[0].blue.picks[0].hero==="廉颇","蓝方没有在第 1 局选中廉颇");
+    tabs()[1].click();
+    assertion(ctx.state().gameIndex===0,"选完廉颇后仍能进入第 2 局");
+    const used=ctx.state().games.flatMap(g=>[...g.blue.picks,...g.red.picks].map(p=>p.hero).filter(Boolean));
+    assertion(used.filter(n=>n==="廉颇").length===1,"出现跨局重复选用廉颇");
+    assertion(window.KPL_BP_RULES.findSeriesConflicts(ctx.state()).length===0,"未进入后一局时误报跨局冲突");
+    ctx.win().nextGame();
+    ctx.win().document.querySelector("#confirmAction").click();
+    const g1=ctx.state().games[0];
+    assertion(ctx.state().gameIndex===1&&g1.complete,"强制进入下一局没有把本局标成完成");
+    assertion(g1.blue.picks.slice(1).every(p=>!p.hero)&&g1.blue.bans[4]===null,"强制完成填上了没选的空位");
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    assertion(ctx.status("廉颇").disabled&&ctx.status("廉颇").reason==="己方已用","进入第 2 局后蓝方仍能再选廉颇");
+    tabs()[0].click();
+    assertion(ctx.state().gameIndex===0,"已完成的更早对局不能回去查看");
+  });
+
+  await runCase(suite,"换边后跨局限制跟着队伍而不是颜色",()=>{
+    ctx.reset();
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    ctx.completeCurrentGame();
+    ctx.win().setSeriesWinner("B");
+    ctx.win().nextGame();
+    ctx.win().document.querySelector("#swapSides").click();
+    ctx.win().document.querySelector("#confirmAction").click();
+    const g2=ctx.state().games[1];
+    assertion(ctx.state().gameIndex===1&&g2.sides.blue==="B"&&g2.sides.red==="A","换边后 A 没有改执红方");
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    assertion(!ctx.status("廉颇").disabled,"B 执蓝时不能选用 A 已经用过的廉颇");
+    ctx.choose("鲁班七号");
+    assertion(ctx.status("廉颇").disabled&&ctx.status("廉颇").reason==="己方已用","A 换到红方后还能再选廉颇");
+  });
+
+  await runCase(suite,"先到 4 胜后后续局锁定，3:3 才能进 G7",()=>{
+    ctx.reset();
+    const four=ctx.state();
+    for(let i=0;i<4;i++){ four.games[i].complete=true; four.games[i].winner="A"; }
+    ctx.api().replaceState(four);
+    ctx.win().setGameIndex(4);
+    assertion(ctx.state().gameIndex===0,"四胜后仍能进入后续局");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("系列赛已结束"),"四胜后没有提示系列赛结束");
+    assertion([...ctx.win().document.querySelectorAll("#gameTabs .tab")][4].classList.contains("locked"),"后续局没有锁定");
+    const tied=ctx.state();
+    for(let i=0;i<6;i++){ tied.games[i].complete=true; tied.games[i].winner=i%2===0?"A":"B"; }
+    tied.gameIndex=5;
+    ctx.api().replaceState(tied);
+    ctx.win().setGameIndex(6);
+    assertion(ctx.state().gameIndex===6,"3:3 不能进入巅峰对决");
+    const early=ctx.state();
+    early.games[5].winner=null;early.gameIndex=5;
+    ctx.api().replaceState(early);
+    ctx.win().setGameIndex(6);
+    assertion(ctx.state().gameIndex===5,"未到 3:3 进入了巅峰对决");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("3:3"),"没有提示巅峰对决需要 3:3");
+    assertion(ctx.win().document.querySelector(".seriesScore").textContent==="A 3 : 2 B","顶部比分不正确");
+  });
+
   await runCase(suite,"历史英雄仍可进入任一方 Ban 池",()=>{
     ctx.reset();
     const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"鲁班大师",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=1;fixture.games[1].stepIndex=0;
@@ -156,11 +223,19 @@ async function undoSuite(ctx,suite){
   });
 
   await runCase(suite,"切换对局后撤销不会污染其他局",()=>{
-    ctx.reset();ctx.runActions(1);const g1=clone(ctx.state().games[0]);
-    ctx.win().setGameIndex(1);ctx.win().undo();
+    ctx.reset();ctx.runActions(1);
+    ctx.win().nextGame();
+    ctx.win().document.querySelector("#confirmAction").click();
+    assertion(ctx.state().gameIndex===1&&ctx.state().games[0].complete,"强制进入下一局失败");
+    const completed=clone(ctx.state().games[0]);
+    ctx.win().undo();
     const after=ctx.state();
     assertion(after.gameIndex===1,"撤销把界面跳回其他局");
-    assertion(equal(after.games[0],g1),"撤销错误改写其他局数据");
+    assertion(equal(after.games[0],completed),"撤销错误改写其他局数据");
+    ctx.win().setGameIndex(0);
+    assertion(ctx.state().gameIndex===0,"已完成的对局不能回去查看");
+    ctx.win().undo();
+    assertion(equal(ctx.state().games[0],completed),"回到已完成对局后撤销改写了该局");
   });
 }
 
@@ -356,7 +431,7 @@ async function modeSuite(ctx,suite){
       ctx.completeCurrentGame();
       const current=ctx.state().games[gameIndex];
       assertion(current.blue.picks.every(p=>p.hero)&&current.red.picks.every(p=>p.hero),`G${gameIndex+1} 未选满`);
-      if(gameIndex<2){ctx.win().nextGame();assertion(ctx.state().gameIndex===gameIndex+1,"进入下一局失败");}
+      if(gameIndex<2){ctx.win().nextGame();ctx.win().document.querySelector("#confirmAction").click();assertion(ctx.state().gameIndex===gameIndex+1,"进入下一局失败");}
     }
     for(const team of ["blue","red"]){
       const picks=ctx.state().games.slice(0,3).flatMap(g=>g[team].picks.map(p=>p.hero));
@@ -403,7 +478,10 @@ async function modeSuite(ctx,suite){
   });
 
   await runCase(suite,"重置整场比赛清空所有模式状态",()=>{
-    ctx.reset();ctx.runActions(6);ctx.win().setGameIndex(6);ctx.runActions(2);ctx.win().resetAll();
+    ctx.reset();ctx.runActions(6);
+    const fixture=ctx.state();fixture.gameIndex=6;
+    ctx.api().replaceState(fixture);
+    ctx.runActions(2);ctx.win().resetAll();
     ctx.win().document.querySelector("#confirmAction").click();
     const state=ctx.state();
     assertion(state.gameIndex===0,"重置后未回到 G1");
@@ -413,7 +491,7 @@ async function modeSuite(ctx,suite){
 
 async function importSuite(ctx,suite){
   await runCase(suite,"导出再导入完整恢复比赛",()=>{
-    ctx.reset();ctx.completeCurrentGame();ctx.win().nextGame();ctx.runActions(12);const before=ctx.state(),exported=ctx.exportObject();
+    ctx.reset();ctx.completeCurrentGame();ctx.win().nextGame();ctx.win().document.querySelector("#confirmAction").click();ctx.runActions(12);const before=ctx.state(),exported=ctx.exportObject();
     ctx.reset();ctx.modalImport(JSON.stringify(exported));
     assertion(equal(ctx.state(),before),"导出再导入后状态不一致");
   });
@@ -422,20 +500,50 @@ async function importSuite(ctx,suite){
     ctx.reset();const legacy={version:1,gameIndex:0,teams:{blueName:"旧蓝"},games:[{stepIndex:0,blue:{bans:[],picks:[]},red:{bans:[],picks:[]}}]};
     ctx.modalImport(JSON.stringify(legacy));const state=ctx.state();
     assertion(state.version===ctx.defs().stateVersion&&state.games.length===7,"旧数据未迁移为当前结构");
-    assertion(state.teams.blueName==="旧蓝"&&state.teams.redName==="红方","缺失队伍字段未补默认值");
+    assertion(state.teams.A.name==="旧蓝"&&state.teams.B.name==="红方","缺失队伍字段未补默认值");
+    assertion(state.games.every(g=>g.sides.blue==="A"&&g.sides.red==="B"&&g.winner===null),"旧存档没有迁成 A 执蓝、B 执红");
   });
 
   await runCase(suite,"越界步骤与非法分路不会破坏页面",()=>{
-    ctx.reset();const malformed=ctx.state();malformed.games[0].stepIndex=999;malformed.games[0].complete=false;malformed.games[0].blue.picks[0]={hero:"小乔",lane:"unknown"};malformed.games[0].red.picks[0]={hero:"不存在的英雄",lane:"mid"};
-    ctx.modalImport(JSON.stringify(malformed));const state=ctx.state();
-    assertion(state.games[0].stepIndex<=20,"导入后 stepIndex 仍然越界");
-    assertion(state.games[0].blue.picks[0].lane===null,"非法分路未被清理");
+    ctx.reset();ctx.runActions(2);const before=ctx.state();
+    const malformed=ctx.state();malformed.games[0].stepIndex=999;malformed.games[0].complete=false;malformed.games[0].blue.picks[0]={hero:"小乔",lane:"unknown"};malformed.games[0].red.picks[0]={hero:"不存在的英雄",lane:"mid"};
+    ctx.modalImport(JSON.stringify(malformed));
+    assertion(equal(ctx.state(),before),"越界步骤被接受并改写了原状态");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("超出范围"),"越界步骤没有说明原因");
+    const cleanable=ctx.state();cleanable.games[0].stepIndex=6;cleanable.games[0].blue.picks[0]={hero:"赵云",lane:"unknown"};cleanable.games[0].red.picks[0]={hero:"不存在的英雄",lane:"mid"};
+    ctx.modalImport(JSON.stringify(cleanable));const state=ctx.state();
+    assertion(state.games[0].blue.picks[0].hero==="赵云"&&state.games[0].blue.picks[0].lane===null,"非法分路未被清理");
     assertion(state.games[0].red.picks[0].hero===null,"未知英雄未被清理");
     assertion(ctx.api().errors().length===0,"非法导入引发页面错误",JSON.stringify(ctx.api().errors()));
   });
 
+  await runCase(suite,"小数步骤、空阵容走完、禁选重叠和同分路都会整份拒绝",()=>{
+    ctx.reset();ctx.runActions(3);const before=ctx.state();
+    const fraction=ctx.state();fraction.games[0].stepIndex=0.5;
+    ctx.modalImport(JSON.stringify(fraction));
+    assertion(equal(ctx.state(),before),"小数步骤被导入");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("不是整数"),"小数步骤没有说明原因");
+    const emptyDone=ctx.state();emptyDone.games[0].stepIndex=20;emptyDone.games[0].complete=true;
+    ctx.modalImport(JSON.stringify(emptyDone));
+    assertion(equal(ctx.state(),before),"空阵容走完被当成已完成并导入");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("还有英雄没选"),"空阵容没有说明原因");
+    const overlap=ctx.state();
+    const names=["廉颇","小乔","赵云","墨子","妲己","嬴政","孙尚香","鲁班七号","庄周","刘禅"];
+    overlap.games[0].stepIndex=20;overlap.games[0].complete=true;
+    for(let i=0;i<5;i++){
+      overlap.games[0].blue.picks[i]={hero:names[i],lane:i<2?"top":null};
+      overlap.games[0].red.picks[i]={hero:names[i+5],lane:null};
+    }
+    overlap.games[0].blue.bans[0]="廉颇";
+    ctx.modalImport(JSON.stringify(overlap));
+    assertion(equal(ctx.state(),before),"禁选重叠或同分路被导入");
+    const toast=ctx.win().document.querySelector("#toast").textContent;
+    assertion(toast.includes("同时被禁用和选用")&&toast.includes("同一分路"),"没有同时说明禁选重叠和同分路",toast);
+    assertion(ctx.api().errors().length===0,"拒绝非法存档时页面报错",JSON.stringify(ctx.api().errors()));
+  });
+
   await runCase(suite,"导入的队伍名按纯文本渲染",()=>{
-    ctx.reset();const malicious='<img id="xss-marker" src="x" onerror="window.__xss=1">';const payload=ctx.state();payload.teams.blueName=malicious;
+    ctx.reset();const malicious='<img id="xss-marker" src="x" onerror="window.__xss=1">';const payload=ctx.state();payload.teams.A.name=malicious;
     ctx.modalImport(JSON.stringify(payload));
     assertion(!ctx.win().document.querySelector("#xss-marker"),"队伍名被当成 HTML 注入页面");
     assertion(ctx.win().document.querySelector("#blueTeam .teamTitle").textContent===malicious,"队伍名没有按原始纯文本显示");
@@ -446,6 +554,14 @@ async function importSuite(ctx,suite){
     ctx.reset();ctx.runActions(3);const before=ctx.state();ctx.modalImport("{not-json");
     assertion(equal(ctx.state(),before),"非法 JSON 破坏了原比赛状态");
     assertion(ctx.win().document.querySelector("#toast").textContent.includes("导入失败"),"非法 JSON 没有错误提示");
+  });
+
+  await runCase(suite,"v3 存档迁成队伍 A/B 且默认 A 执蓝",()=>{
+    ctx.reset();
+    ctx.modalImport(JSON.stringify({version:3,gameIndex:0,teams:{blueName:"旧蓝",redName:"旧红"},games:[{stepIndex:0,blue:{bans:[],picks:[]},red:{bans:[],picks:[]}}]}));
+    const state=ctx.state();
+    assertion(state.version===4&&state.teams.A.name==="旧蓝"&&state.teams.B.name==="旧红","v3 队名没有迁到 A/B");
+    assertion(state.games.every(g=>g.sides.blue==="A"&&g.sides.red==="B"&&g.winner===null),"v3 边和胜负没有按默认迁移");
   });
 
   await runCase(suite,"缺少 games 的对象导入失败且原状态不变",()=>{
@@ -521,6 +637,39 @@ async function bugBashSuite(ctx,suite){
       assertion(doc.scrollWidth<=doc.clientWidth+1,`${label} 出现横向溢出：${doc.scrollWidth}/${doc.clientWidth}`);
     }
     ctx.frame.style.width="1440px";ctx.frame.style.height="900px";
+  });
+
+  await runCase(suite,"本地保存失败时提示一次且 BP 继续推进",()=>{
+    ctx.reset();
+    const win=ctx.win(),proto=Object.getPrototypeOf(win.localStorage),originalSet=proto.setItem,originalToast=win.toast,notices=[];
+    win.toast=msg=>{ notices.push(msg); originalToast(msg); };
+    proto.setItem=function(){ throw new Error("quota"); };
+    try{
+      assertion(win.save()===false,"保存失败时没有返回 false");
+      ctx.choose("廉颇");
+      assertion(ctx.state().games[0].stepIndex===1&&ctx.state().games[0].blue.bans[0]==="廉颇","保存失败后 Ban 没有推进");
+      ctx.choose("小乔");
+      assertion(ctx.state().games[0].stepIndex===2,"第二次操作没有推进");
+      const warnings=notices.filter(msg=>msg.includes("本地保存失败，刷新后可能丢失进度，建议先导出"));
+      assertion(warnings.length===1,"保存失败没有提示，或同一会话提示了多次",warnings.join("|"));
+      assertion(ctx.api().errors().length===0,"保存失败导致页面报错",JSON.stringify(ctx.api().errors()));
+    }finally{
+      proto.setItem=originalSet;
+      win.toast=originalToast;
+    }
+  });
+
+  await runCase(suite,"损坏的本地存档会另存并重新开始",async()=>{
+    const raw='{"version":3,"gameIndex":0,"games":[{"stepIndex":0.5}]}';
+    ctx.win().localStorage.setItem("wzry-kpl-bp-simulator-v1",raw);
+    ctx.frame.src="../index.html?test=1&broken=1";
+    await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error("刷新超时")),8000);ctx.frame.onload=()=>{clearTimeout(timeout);resolve();};});
+    await wait(50);
+    assertion(ctx.state().games[0].stepIndex===0&&!ctx.state().games[0].complete,"损坏存档没有回到新局");
+    assertion(ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1-broken")===raw,"没有另存损坏原文");
+    assertion(ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1")===null,"损坏存档仍留在原键");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("本地存档损坏，已另存并重新开始"),"没有提示存档损坏");
+    assertion(ctx.api().errors().length===0,"损坏存档导致白屏或脚本错误",JSON.stringify(ctx.api().errors()));
   });
 
   await runCase(suite,"控制台和窗口没有 JavaScript 错误",()=>{
@@ -619,6 +768,51 @@ async function evaluationSuite(ctx,suite){
     for(let i=0;i<10;i++) assertion(JSON.stringify(ctx.api().evaluate(blue,red))===signature,"连续评审出现累积状态");
     assertion(equal({blue,red},before),"评审修改了输入 Pick 数据");
     finiteTree(first,"evaluation");
+  });
+
+  await runCase(suite,"未导入英雄的机制数值保持中性，替换同类英雄不改变评审分数",()=>{
+    const api=ctx.api(),heroes=api.definitions().heroes,neutral=api.definitions().mechanicNeutral,evidence=api.coverage().mechanics;
+    const pending=heroes.filter(hero=>evidence[hero.name]?.status==="notImported");
+    assertion(pending.length>=4,"未导入英雄不足 4 名");
+    const lanes=["top","jungle","mid","farm","roam"];
+    const sameLane=(hero,lane)=>hero.primaryLane===lane||(hero.lanes||[]).includes(lane);
+    const picks=[];
+    for(const lane of lanes){
+      const hero=pending.find(item=>sameLane(item,lane)&&!picks.some(pick=>pick.hero===item.name));
+      assertion(hero,`${lane} 没有可放的未导入英雄`);
+      picks.push({hero:hero.name,lane});
+    }
+    const reviewed=ctx.api().evaluate(picks,picks.map(pick=>({...pick})));
+    for(const profile of reviewed.blue.profiles){
+      assertion(profile.mechanics.evidence.status==="notImported",`${profile.hero} 不是未导入`);
+      for(const [group,numbers] of Object.entries(neutral)){
+        for(const [key,value] of Object.entries(numbers)) assertion(profile.mechanics[group][key]===value,`${profile.hero} 的 ${group}.${key} 不是中性值`);
+      }
+    }
+    const replacements=pending.filter(hero=>hero.name!==picks[0].hero&&sameLane(hero,picks[0].lane)).slice(0,8);
+    assertion(replacements.length>=3,"可替换的未导入英雄不足 3 名");
+    for(const replacement of replacements){
+      const swapped=picks.map((pick,index)=>index===0?{hero:replacement.name,lane:pick.lane}:pick);
+      const again=ctx.api().evaluate(swapped,picks);
+      assertion(again.blue.finalScore===reviewed.blue.finalScore&&again.rawScoreDiff===reviewed.rawScoreDiff,`把${picks[0].hero}换成${replacement.name}改变了评审分数`,JSON.stringify({before:reviewed.blue.finalScore,after:again.blue.finalScore,rawBefore:reviewed.rawScoreDiff,rawAfter:again.rawScoreDiff}));
+    }
+    const template=Object.entries(evidence).find(([,record])=>record.source==="template");
+    assertion(template&&String(template[1].method).includes("模板先验"),"模板展开的画像没有标明模板先验");
+    const handReviewed=evidence["公孙离"];
+    assertion(handReviewed&&handReviewed.source==="reviewed"&&!String(handReviewed.method).includes("模板先验"),"逐项校准被标成模板先验",JSON.stringify(handReviewed));
+  });
+
+  await runCase(suite,"同一胜率下越近的赛事权重越大，版本生效前再乘旧版本权重",()=>{
+    const api=ctx.api(),patch=api.patchContext();
+    assertion(patch.evaluatedAt==="2026-07-21"&&patch.evaluatedAt===api.definitions().professionalDataCoverage.dataWindow.end,"评估日没有使用最近一年窗口的结束日期");
+    const near=api.eventWeight({dataEnd:"2026-07-11",picks:20,wins:12}),far=api.eventWeight({dataEnd:"2026-04-11",picks:20,wins:12});
+    assertion(near>far,"结束日期更近的赛事权重没有更大");
+    const before="2026-06-24",onPatch="2026-06-25";
+    assertion(Math.abs(api.eventWeight({dataEnd:before})/api.recencyWeight(before)-patch.previousPatchWeight)<1e-12,"生效前的赛事没有按旧版本权重降低");
+    assertion(Math.abs(api.eventWeight({dataEnd:onPatch})/api.recencyWeight(onPatch)-patch.currentPatchWeight)<1e-12,"生效当日没有使用当前版本权重");
+    const high=end=>({picks:20,wins:16,dataEnd:end}),low=end=>({picks:20,wins:8,dataEnd:end});
+    const nearHigh=api.aggregateEvents([high("2026-07-11"),low("2026-01-11")]),nearLow=api.aggregateEvents([low("2026-07-11"),high("2026-01-11")]);
+    assertion(nearHigh.rawPicks===nearLow.rawPicks&&nearHigh.rate>nearLow.rate,"同样的总胜率，把高胜率放在更近的赛事时汇总胜率没有更高");
   });
 
   await runCase(suite,"固定种子多阵容压力测试保持对称和有限",()=>{
@@ -791,7 +985,9 @@ async function phaseSuite(ctx,suite){
   });
 
   await runCase(suite,"真实前期阵容与后期阵容形成阶段交叉且蓝红对称",()=>{
-    const early=evaluationDraft("狂铁","裴擒虎","周瑜","公孙离","东皇太一"),late=evaluationDraft("吕布","露娜","嬴政","后羿","孙膑"),forward=ctx.api().evaluate(early,late),swapped=ctx.api().evaluate(late,early),permuted=ctx.api().evaluate([early[3],early[0],early[4],early[1],early[2]],[late[2],late[4],late[0],late[3],late[1]]);
+    // 2026-07-21 手工机制校准后，旧样本（狂铁/裴擒虎/周瑜/公孙离/东皇太一 对 吕布/露娜/嬴政/后羿/孙膑）的后期兑现被反转：
+    // 狂铁、公孙离的后期曲线升到 7.2 以上，孙膑仍是前期更高。下面改用当前校准曲线仍分属前后期的已核实英雄，比较符仍是严格大于。
+    const early=evaluationDraft("蚩奼","裴擒虎","不知火舞","公孙离","钟馗"),late=evaluationDraft("曹操","阿古朵","海诺","后羿","庄周"),forward=ctx.api().evaluate(early,late),swapped=ctx.api().evaluate(late,early),permuted=ctx.api().evaluate([early[3],early[0],early[4],early[1],early[2]],[late[2],late[4],late[0],late[3],late[1]]);
     assertion(forward.blue.phaseWindows.phases.early.realized>forward.red.phaseWindows.phases.early.realized,"前期阵容没有取得前期兑现优势");
     assertion(forward.red.phaseWindows.phases.late.realized>forward.blue.phaseWindows.phases.late.realized,"后期阵容没有取得后期兑现优势");
     assertion(Math.abs(forward.rawScoreDiff+swapped.rawScoreDiff)<1e-8,"蓝红互换后总分差不对称");
@@ -1168,11 +1364,14 @@ async function ownershipSuite(ctx,suite){
     assertion(emptyNameError.includes("空英雄名称"),"空英雄名称没有失败",emptyNameError);
   });
 
-  await runCase(suite,"真实阵容的未解决并发冲突进入独立账本",()=>{
+  await runCase(suite,"真实阵容的边线与资源职责在校准后由不同英雄承担且账本闭合",()=>{
     const lineup=evaluationDraft("姬小满","暃","司空震","百里守约","大禹"),enemy=evaluationDraft("吕布","镜","王昭君","公孙离","牛魔"),team=ctx.api().evaluate(lineup,enemy).blue;
     const relation=team.dutyOwnership.relations.find(item=>item.id==="side-objective-presence");
-    assertion(relation?.status==="unresolved"&&relation.penalty<0&&team.scoreBreakdown.dutyConcurrency<0,"真实阵容没有触发已知职责并发缺口",JSON.stringify(relation));
-    assertion(relation.soloAssignments.every(owner=>team.audit.duties[owner.duty]>=owner.threshold),"真实并发样本其实属于绝对职责缺口");
+    const side=relation?.assignments?.find(owner=>owner.duty==="sideLane"),objective=relation?.assignments?.find(owner=>owner.duty==="objectiveControl");
+    assertion(relation?.status==="naturally-resolved"&&relation.penalty===0&&team.scoreBreakdown.dutyConcurrency===0,"校准后的真实阵容仍被记成职责并发缺口",JSON.stringify(relation));
+    assertion(side?.hero==="姬小满"&&objective?.hero==="司空震"&&side.hero!==objective.hero,"边线与资源正面没有落到校准后的两名主责英雄",JSON.stringify(relation?.assignments));
+    assertion(side.value>=side.threshold&&objective.value>=objective.threshold,"分工后的职责点低于规则阈值",JSON.stringify(relation?.assignments));
+    assertion(relation.soloAssignments.every(owner=>team.audit.duties[owner.duty]>=owner.threshold),"真实样本其实属于绝对职责缺口");
     assertion(Math.abs(penaltySum(team.dutyOwnership)-team.scoreBreakdown.dutyConcurrency)<1e-9,"真实并发关系与独立账本不闭合");
   });
 
@@ -1214,7 +1413,323 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
+
+async function paritySuite(ctx,suite){
+  const R=window.KPL_BP_RULES;
+  const strip=state=>({gameIndex:state.gameIndex,games:state.games.map(g=>({stepIndex:g.stepIndex,complete:g.complete,blue:g.blue,red:g.red,history:g.history}))});
+  await runCase(suite,"共享规则的英雄名单与步骤和页面一致",async()=>{
+    assertion(R,"shared/bp-rules.js 未加载");
+    const defs=ctx.defs();
+    const pageHeroes=defs.heroes.map(h=>h.family?{name:h.name,family:h.family}:{name:h.name});
+    assertion(equal(pageHeroes,R.heroList()),"英雄名单不一致，请运行 npm run sync:heroes");
+    const steps=list=>list.map(({type,team,slot,label})=>({type,team,slot,label}));
+    assertion(equal(steps(defs.normalSteps),steps(R.NORMAL_STEPS)),"普通局步骤不一致");
+    assertion(equal(steps(defs.peakSteps),steps(R.PEAK_STEPS)),"巅峰对决步骤不一致");
+  });
+  await runCase(suite,"随机完整 BO7：每一步的英雄可用性与提交结果与页面一致",async()=>{
+    ctx.reset();
+    let seed=20261116;
+    const rand=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+    const names=ctx.defs().heroes.map(h=>h.name);
+    const yuanliu=names.filter(n=>n.startsWith("元流之子"));
+    for(let game=0;game<7;game++){
+      let guard=0;
+      while(!ctx.state().games[ctx.state().gameIndex].complete&&guard++<40){
+        const before=ctx.state();
+        for(const name of names){
+          const page=ctx.status(name),shared=R.heroStatus(before,name);
+          assertion(page.disabled===shared.disabled&&page.reason===shared.reason,`G${game+1} 第 ${before.games[before.gameIndex].stepIndex+1} 步 ${name} 不一致`,JSON.stringify({page,shared}));
+        }
+        const legal=names.filter(n=>!R.heroStatus(before,n).disabled);
+        // 优先尝试元流形态，覆盖家族互斥分支。
+        const pool=rand()<.35?legal.filter(n=>yuanliu.includes(n)):[];
+        const name=(pool.length?pool:legal)[Math.floor(rand()*(pool.length||legal.length))];
+        const expected=R.applyHero(before,name);
+        assertion(expected.ok,`共享规则拒绝了合法英雄 ${name}`,expected.message);
+        ctx.choose(name);
+        assertion(equal(strip(ctx.state()),strip(expected.state)),`提交 ${name} 后状态不一致`);
+      }
+      const done=ctx.state();
+      for(const team of ["blue","red"]){
+        for(let i=0;i<5;i++){
+          const lane=R.LANE_KEYS[Math.floor(rand()*5)];
+          const expected=R.setLane(ctx.state(),team,i,lane);
+          assertion(expected.ok,`共享规则拒绝分路 ${team} ${i} ${lane}`,expected.message);
+          ctx.win().setPickLane(team,i,lane);
+          assertion(equal(strip(ctx.state()),strip(expected.state)),`分路 ${team} P${i+1}→${lane} 后状态不一致`);
+        }
+      }
+      if(game<6){
+        ctx.win().setSeriesWinner(game%2===0?"A":"B");
+        const expected=R.nextGame(ctx.state());
+        assertion(expected.ok,"共享规则拒绝进入下一局",expected.message);
+        ctx.win().nextGame();
+        ctx.win().document.querySelector("#confirmAction").click();
+        assertion(ctx.state().gameIndex===expected.state.gameIndex,"进入下一局后局数不一致");
+      }
+      assertion(done.games[done.gameIndex].complete,"本局未完成");
+    }
+  });
+  await runCase(suite,"共享规则拒绝越权、重复与未完成进入下一局",async()=>{
+    const s=R.createFreshState();
+    assertion(R.applyHero(s,"廉颇","red").code==="not-your-turn","红方可以在蓝方回合行动");
+    const a=R.applyHero(s,"廉颇","blue");
+    assertion(a.ok,"蓝方首 Ban 被拒绝");
+    assertion(R.applyHero(a.state,"廉颇").code==="hero-unavailable","同一英雄被重复 Ban");
+    assertion(R.applyHero(a.state,"不存在的英雄").code==="hero-unavailable","未知英雄被接受");
+    assertion(R.nextGame(a.state).code==="game-not-complete","未完成对局可以进入下一局");
+    assertion(R.setLane(a.state,"blue",0,"top").code==="picks-not-locked","未选满即可分路");
+    const t=R.applyTimeout(s,()=>0);
+    assertion(t.ok&&t.state.games[0].blue.bans[0]===null&&t.state.games[0].stepIndex===1,"Ban 超时没有记为空 Ban 并推进");
+  });
+  await runCase(suite,"页面和共享规则对合法与非法存档给出相同结论",()=>{
+    const codes=verdict=>(verdict.errors||[]).map(item=>item.code);
+    const same=(raw,label)=>{
+      const page=ctx.win().validateState(JSON.parse(JSON.stringify(raw)));
+      const shared=R.validateState(JSON.parse(JSON.stringify(raw)));
+      assertion(page.ok===shared.ok&&equal(codes(page),codes(shared)),label,JSON.stringify({page,shared}));
+      return shared;
+    };
+    const play=(count,seedStart=1)=>{
+      let cursor=R.createFreshState(),seed=seedStart;
+      const rand=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+      for(let n=0;n<count;n++){
+        const legal=R.heroList().map(hero=>hero.name).filter(name=>!R.heroStatus(cursor,name).disabled);
+        if(!legal.length||!R.currentStep(cursor)) break;
+        const applied=R.applyHero(cursor,legal[Math.floor(rand()*legal.length)]);
+        if(!applied.ok) break;
+        cursor=applied.state;
+      }
+      return cursor;
+    };
+    const fresh=R.createFreshState();
+    assertion(same(fresh,"新局").ok,"新局被拒绝");
+    const finished=play(20,7);
+    assertion(same(finished,"完整一局").ok,"完整一局被拒绝");
+    assertion(same(play(7,11),"进行中").ok,"进行中的合法存档被拒绝");
+    assertion(same(play(13,19),"另一段随机过程").ok,"随机合法存档被拒绝");
+    const forced=R.createFreshState();
+    forced.games[0].complete=true;forced.games[0].stepIndex=4;forced.games[0].blue.bans[0]="廉颇";forced.games[0].red.bans[0]="小乔";forced.gameIndex=1;
+    assertion(same(forced,"强制完成").ok,"强制完成的对局被拒绝");
+    assertion(same({version:1,gameIndex:0,teams:{blueName:"旧蓝"},games:[{stepIndex:0,blue:{bans:[],picks:[]},red:{bans:[],picks:[]}}]},"旧版本").ok,"旧版本存档被拒绝");
+    const fraction=JSON.parse(JSON.stringify(fresh));fraction.games[0].stepIndex=0.5;
+    assertion(!same(fraction,"小数步骤").ok&&codes(R.validateState(fraction)).includes("step-not-integer"),"小数步骤没有被拒绝");
+    const emptyDone=JSON.parse(JSON.stringify(fresh));emptyDone.games[0].stepIndex=20;emptyDone.games[0].complete=true;
+    assertion(codes(same(emptyDone,"空阵容走完")).includes("cursor-empty-picks"),"空阵容走完没有被拒绝");
+    const overlap=JSON.parse(JSON.stringify(finished));overlap.games[0].blue.bans[0]=overlap.games[0].blue.picks[0].hero;
+    assertion(codes(same(overlap,"禁选重叠")).includes("ban-pick-overlap"),"禁选重叠没有被拒绝");
+    const lanes=JSON.parse(JSON.stringify(finished));lanes.games[0].blue.picks[0].lane="top";lanes.games[0].blue.picks[1].lane="top";
+    assertion(codes(same(lanes,"同分路")).includes("duplicate-lane"),"同分路没有被拒绝");
+    const yuan=JSON.parse(JSON.stringify(finished));yuan.games[0].blue.picks[0].hero="元流之子(坦克)";yuan.games[0].blue.picks[1].hero="元流之子(法师)";
+    assertion(codes(same(yuan,"元流")).includes("yuanliu-family"),"多个元流形态没有被拒绝");
+    const duplicated=JSON.parse(JSON.stringify(finished));duplicated.games[0].red.picks[0].hero=duplicated.games[0].blue.picks[0].hero;
+    assertion(codes(same(duplicated,"重复选用")).includes("duplicate-pick"),"同一英雄被选两次没有被拒绝");
+    const series=R.createFreshState();
+    series.gameIndex=2;
+    for(const index of [0,1]){
+      series.games[index].complete=true;series.games[index].stepIndex=5;
+      series.games[index].blue.bans[0]=index?"墨子":"小乔";series.games[index].red.bans[0]=index?"妲己":"赵云";
+      series.games[index].blue.picks[0]={hero:"廉颇",lane:null};
+    }
+    assertion(codes(same(series,"跨局重复")).includes("series-conflict"),"跨局重复没有被拒绝");
+    const hole=R.createFreshState();hole.gameIndex=2;hole.games[0].complete=true;
+    assertion(codes(same(hole,"前序未完成")).includes("previous-incomplete"),"前序未完成没有被拒绝");
+    const out=JSON.parse(JSON.stringify(fresh));out.games[0].stepIndex=999;
+    assertion(codes(same(out,"越界步骤")).includes("step-out-of-range"),"越界步骤没有被拒绝");
+  });
+}
+
+async function uiSuite(ctx,suite){
+  const key=(el,k,extra={})=>el.dispatchEvent(new (ctx.win().KeyboardEvent)("keydown",{key:k,bubbles:true,cancelable:true,...extra}));
+  await runCase(suite,"BP 进程条与当前步骤同步",async()=>{
+    ctx.reset();
+    const doc=ctx.win().document;
+    let chips=[...doc.querySelectorAll("#bpTimeline .tl")];
+    assertion(chips.length===20,"普通局进程条应有 20 格",String(chips.length));
+    assertion(chips[0].classList.contains("now"),"第一格未标记为当前");
+    ctx.choose("廉颇");
+    chips=[...doc.querySelectorAll("#bpTimeline .tl")];
+    assertion(chips[0].classList.contains("done")&&chips[0].textContent==="廉颇","已完成格未显示英雄");
+    assertion(chips[1].classList.contains("now"),"当前格未前进");
+  });
+  await runCase(suite,"键盘：Enter 预选、再按 Enter 确认，焦点保留在英雄卡上",async()=>{
+    ctx.reset();
+    const doc=ctx.win().document;
+    const card=doc.querySelector('#heroGrid .heroCard[data-hero="小乔"]');
+    assertion(card.tabIndex===0,"可选英雄卡不可聚焦");
+    card.focus();
+    key(card,"Enter");
+    assertion(ctx.api().uiState().pendingHero==="小乔","Enter 未预选");
+    const again=doc.querySelector('#heroGrid .heroCard[data-hero="小乔"]');
+    assertion(doc.activeElement===again,"重新渲染后焦点丢失");
+    key(again,"Enter");
+    assertion(ctx.state().games[0].blue.bans[0]==="小乔","再次 Enter 未确认 Ban");
+    const used=doc.querySelector('#heroGrid .heroCard[data-hero="小乔"]');
+    assertion(used.tabIndex===-1&&used.getAttribute("aria-disabled")==="true","已禁用英雄仍可聚焦");
+  });
+  await runCase(suite,"在输入框里按 Ctrl+Z 不会撤销 BP",async()=>{
+    ctx.reset();
+    ctx.choose("廉颇");
+    const input=ctx.win().document.querySelector("#searchInput");
+    key(input,"z",{ctrlKey:true});
+    assertion(ctx.state().games[0].blue.bans[0]==="廉颇","输入框中的 Ctrl+Z 撤销了 BP");
+    key(ctx.win().document.body,"z",{ctrlKey:true});
+    assertion(ctx.state().games[0].blue.bans[0]===null,"页面上的 Ctrl+Z 没有撤销");
+  });
+  await runCase(suite,"更多菜单：打开、点击外部关闭、菜单项仍可用",async()=>{
+    const doc=ctx.win().document,menu=doc.querySelector("#moreMenu");
+    doc.querySelector("#moreBtn").click();
+    assertion(!menu.hidden,"菜单未打开");
+    doc.body.click();
+    assertion(menu.hidden,"点击外部未关闭");
+    doc.querySelector("#moreBtn").click();
+    doc.querySelector("#exportBtn").click();
+    assertion(menu.hidden,"点菜单项后未关闭");
+    assertion(doc.querySelector("#exportText"),"导出未打开");
+    ctx.win().closeModal();
+  });
+}
+
+async function onlineSuite(ctx,suite){
+  // 假 WebSocket：记录发出的消息，测试手动推送服务器消息。
+  function harness(){
+    const sent=[];let socket=null;
+    const factory=url=>{
+      socket={url,readyState:1,sent,send(text){sent.push(JSON.parse(text));},close(){this.readyState=3;}};
+      setTimeout(()=>socket.onopen&&socket.onopen(),0);
+      return socket;
+    };
+    const push=msg=>socket.onmessage({data:JSON.stringify(msg)});
+    return {sent,factory,push,get socket(){return socket;}};
+  }
+  const R=window.KPL_BP_RULES;
+  const room=(state,extra={})=>({code:"ABC234",version:extra.version??1,settings:{turnSeconds:0},seats:{A:{name:"星辰",online:true},B:{name:"夜雨",online:true}},spectators:0,state,canUndo:true,pendingUndo:null,deadline:null,serverNow:Date.now(),...extra});
+  async function enter(seat="A",roomState=R.createFreshState({blueName:"星辰",redName:"夜雨"}),extra={}){
+    const h=harness();
+    ctx.api().online.connect("ABC234",seat,seat==="A"?"星辰":"夜雨",h.factory);
+    await wait(5);
+    h.push({type:"welcome",seat});
+    h.push({type:"state",room:room(roomState,extra)});
+    return h;
+  }
+  await runCase(suite,"进入房间：发送 join，状态以服务器为准，离开后恢复单机进度且不写本地存档",async()=>{
+    ctx.reset();ctx.choose("廉颇");
+    const localBefore=ctx.state(),storedBefore=ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1");
+    const h=await enter("A");
+    const join=h.sent[0];
+    assertion(join.type==="join"&&join.seat==="A"&&/^[A-Za-z0-9_-]{8,64}$/.test(join.clientId),"join 消息不正确",JSON.stringify(join));
+    assertion(ctx.state().games[0].blue.bans[0]===null,"联机状态没有覆盖本地状态");
+    assertion(ctx.state().teams.A.name==="星辰","队名未同步");
+    ctx.choose("小乔");
+    ctx.win().save();
+    assertion(ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1")===storedBefore,"联机期间写入了单机存档");
+    ctx.api().online.leave();
+    assertion(equal(ctx.state(),localBefore),"离开房间后单机进度没有恢复");
+  });
+  await runCase(suite,"回合：不是自己的回合不能预选也不发送；轮到自己时发送带版本号的 act 且不本地改状态",async()=>{
+    ctx.reset();
+    const h=await enter("B");
+    ctx.selectAndConfirm("小乔");
+    assertion(!h.sent.some(m=>m.type==="act"),"非本方回合发送了操作");
+    ctx.api().online.leave();
+    const h2=await enter("A");
+    ctx.selectAndConfirm("小乔");
+    const act=h2.sent.find(m=>m.type==="act");
+    assertion(act&&act.hero==="小乔"&&act.version===1&&act.actionId,"act 消息不正确",JSON.stringify(act));
+    assertion(ctx.state().games[0].blue.bans[0]===null,"未等服务器确认就改了本地状态");
+    const next=R.applyHero(ctx.state(),"小乔","blue").state;
+    h2.push({type:"state",room:room(next,{version:2}),event:"星辰 禁用 小乔"});
+    assertion(ctx.state().games[0].blue.bans[0]==="小乔","服务器推送的状态没有生效");
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"联机限制：观战不能操作，不能改 Ban、跳局、导入、重置，未完成不能下一局",async()=>{
+    ctx.reset();
+    const h=await enter("spectator");
+    ctx.selectAndConfirm("小乔");ctx.win().undo();ctx.win().nextGame();
+    assertion(h.sent.length===1,"观战者发出了操作",JSON.stringify(h.sent));
+    ctx.api().online.leave();
+    const h2=await enter("A");
+    ctx.win().setGameIndex(3);
+    assertion(ctx.state().gameIndex===0,"联机时可以跳局");
+    ctx.win().nextGame();
+    assertion(!h2.sent.some(m=>m.type==="next-game"),"未完成对局发送了下一局");
+    ctx.win().importState();
+    assertion(!ctx.win().document.querySelector("#importText"),"联机时打开了导入");
+    ctx.win().closeModal();
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"撤销：发送申请；对方申请时弹出确认，拒绝发送 accept=false",async()=>{
+    ctx.reset();
+    const h=await enter("A");
+    ctx.win().undo();
+    assertion(h.sent.some(m=>m.type==="undo-request"),"没有发送撤销申请");
+    h.push({type:"state",room:room(R.createFreshState({blueName:"星辰",redName:"夜雨"}),{version:3,pendingUndo:{by:"B"}})});
+    const doc=ctx.win().document;
+    assertion(doc.querySelector("#modal h2")?.textContent.includes("对方申请撤销"),"没有弹出撤销确认");
+    doc.querySelector("#closeModal").click();
+    const reply=h.sent.find(m=>m.type==="undo-respond");
+    assertion(reply&&reply.accept===false,"拒绝没有发送 accept=false",JSON.stringify(reply));
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"分路：只能给本队分配，发送 lane 消息",async()=>{
+    ctx.reset();
+    let s=R.createFreshState({blueName:"星辰",redName:"夜雨"});
+    while(R.currentStep(s)){const name=R.heroList().map(h=>h.name).find(n=>!R.heroStatus(s,n).disabled);s=R.applyHero(s,name).state;}
+    s.games[0].winner="B";
+    const h=await enter("B",s);
+    assertion(ctx.win().setPickLane("blue",0,"top")===false,"可以给对方分路");
+    ctx.win().setPickLane("red",0,"top");
+    const lane=h.sent.find(m=>m.type==="lane");
+    assertion(lane&&lane.team==="red"&&lane.pickIndex===0&&lane.lane==="top","lane 消息不正确",JSON.stringify(lane));
+    ctx.win().nextGame();
+    assertion(h.sent.some(m=>m.type==="next-game"&&m.version===1),"完成后没有发送下一局");
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"回看已完成的局不发送操作，返回当前局后可以操作",async()=>{
+    ctx.reset();
+    const s=R.createFreshState({blueName:"星辰",redName:"夜雨"});
+    s.gameIndex=1;
+    s.games[0].stepIndex=20;
+    s.games[0].complete=true;
+    s.games[0].winner="A";
+    s.games[0].blue.picks[0]={hero:"廉颇",lane:"top"};
+    const h=await enter("A",s);
+    const before=h.sent.length;
+    ctx.win().document.querySelectorAll("#gameTabs .tab")[0].click();
+    assertion(ctx.win().document.querySelector("#nowStep").textContent.includes("正在回看第 1 局 · 返回当前局"),"没有回看提示");
+    assertion(ctx.win().document.querySelector("#blueTeam").textContent.includes("廉颇"),"回看没有显示已完成的局");
+    ctx.selectAndConfirm("小乔");
+    ctx.win().undo();
+    ctx.win().nextGame();
+    assertion(h.sent.length===before,"回看时发送了操作",JSON.stringify(h.sent.slice(before)));
+    const pushed=JSON.parse(JSON.stringify(s));
+    pushed.games[0].history.push({text:"服务器同步了一条记录"});
+    h.push({type:"state",room:room(pushed,{version:2}),event:"星辰 禁用 小乔"});
+    assertion(ctx.win().document.querySelector("#nowStep").textContent.includes("正在回看第 1 局"),"新推送打断了回看");
+    assertion(ctx.win().document.querySelector("#blueTeam").textContent.includes("廉颇"),"新推送后回看内容丢了");
+    ctx.win().document.querySelector("#returnLive").click();
+    assertion(!ctx.win().document.querySelector("#nowStep").textContent.includes("正在回看"),"没有回到当前局");
+    ctx.selectAndConfirm("小乔");
+    assertion(h.sent.some(m=>m.type==="act"&&m.hero==="小乔"),"返回当前局后没有发送 act");
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"观战标识和对手上下线提示",async()=>{
+    ctx.reset();
+    const h=await enter("spectator",R.createFreshState({blueName:"星辰",redName:"夜雨"}),{spectators:2});
+    assertion(ctx.win().document.querySelector("#heroHallPrompt").textContent==="观战中","英雄池没有显示观战中");
+    assertion(ctx.win().document.querySelector("#roomBadge").textContent.includes("观战 2"),"徽标没有观战人数");
+    ctx.api().online.leave();
+    const player=await enter("A");
+    const base=R.createFreshState({blueName:"星辰",redName:"夜雨"});
+    player.push({type:"state",room:room(base,{seats:{A:{name:"星辰",online:true},B:{name:"夜雨",online:false}}})});
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("对手已离线，房间保留 24 小时"),"没有提示对手离线");
+    player.push({type:"state",room:room(base,{seats:{A:{name:"星辰",online:true},B:{name:"夜雨",online:true}}})});
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("对手已回到房间"),"没有提示对手回来");
+    ctx.api().online.leave();
+  });
+}
+
+const SUITES={parity:paritySuite,ui:uiSuite,online:onlineSuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);

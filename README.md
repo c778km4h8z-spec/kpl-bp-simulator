@@ -7,6 +7,44 @@
 - `index-original.html`：原版只读基线，用于对照和恢复，不在此文件上开发。
 - `index.html`：当前开发版；已完成 v1 与 v2 的渐进式 UI 改造。
 
+## v4 对弈界面与联机对战（2026-11-16）
+
+### 界面
+
+- 中央状态区新增 BP 进程条：20 格依次显示每一步的双方、Ban/Pick 和已选英雄，当前步高亮。
+- 操作区只保留撤销、进入下一局、赛训评审、联机对战；导出、导入、贴图设置、重置收进「更多」。
+- Ban 位显示划线灰度头像，超时的空 Ban 单独标注；Pick 头像加大。
+- 手机：双方阵容收成两条横排，英雄池占满剩余高度，第一屏就能选英雄。
+- 英雄卡可用键盘操作（Tab 聚焦、Enter 预选、再按 Enter 确认）；输入框里按 Ctrl+Z 不再撤销 BP。
+
+### 联机对战
+
+- 点「联机对战」创建房间（选蓝/红方、每步限时），把邀请链接发给对手；对方打开链接即自动入座，满员后加入者观战。
+- 房间由服务器裁决：只有轮到的一方能提交，英雄可用性由 `shared/bp-rules.js` 校验，旧版本号与重复提交会被拒绝。
+- 撤销需要对方同意；联机对局必须按顺序完成，不能跳局、改 Ban、导入或重置。
+- 限时房间：超时的 Ban 记为空 Ban，超时的 Pick 由系统随机选择合法英雄。
+- 刷新或断线后自动重连原席位；离开房间后恢复进入前的单机进度，联机期间不写单机存档。
+- 房间 24 小时无操作后自动删除。
+
+### 结构
+
+- `server/worker.js`：Cloudflare Worker 入口，`/api/*` 交给房间，其余走静态资源；每个房间一个 Durable Object（`BpRoom`）。
+- `server/room-core.js`：房间纯逻辑（席位、回合、版本、撤销、计时），在 Node 中直接测试。
+- `shared/bp-rules.js`：服务端权威 BP 规则；与 `index.html` 的单机实现由 `parity` 套件逐英雄对照。
+- `shared/heroes.js`：由 `npm run sync:heroes` 从 `index.html` 生成；修改英雄名单后必须重新生成。
+
+### 本地联机调试与发布
+
+```bash
+npm install
+npm run dev            # 构建 dist/ 并启动 wrangler dev（含 Durable Object）
+# 打开 http://localhost:8787 ，用两个浏览器窗口分别创建和加入房间
+npm run deploy:check   # 构建并 dry-run
+npm run deploy         # 发布（需要 Cloudflare 登录）
+```
+
+直接双击 `index.html` 仍可单机使用；联机需要通过网站地址打开。
+
 ## v1 修改边界
 
 本阶段只处理：
@@ -45,6 +83,8 @@ npm run test:evaluation
 npm run test:ownership
 npm run test:phase
 npm run test:probability
+npm run test:parity    # 共享规则与页面逐英雄对照
+npm run test:room      # 联机房间逻辑（Node）
 ```
 
 完整环境说明和失败排查方法见 `tests/README.md`。测试接口只在 `index.html?test=1` 下安装，普通运行不受影响。

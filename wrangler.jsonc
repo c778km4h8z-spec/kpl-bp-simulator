@@ -4,7 +4,17 @@
   "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
   "compatibility_date": "2026-09-29",
   "workers_dev": true,
+  // 静态页面直接由 assets 提供；/api/* 先进 Worker，联机房间由 Durable Object 承载。
+  "main": "server/worker.js",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "BpRoom" }]
+  },
+  "migrations": [
+    { "tag": "v1-rooms", "new_sqlite_classes": ["BpRoom"] }
+  ]
 }

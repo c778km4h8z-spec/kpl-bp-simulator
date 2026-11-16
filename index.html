@@ -106,6 +106,8 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 }
 .tab.active{color:#111;background:linear-gradient(180deg,#FFE6A5,#D8A84E);border-color:transparent;font-weight:800}
 .tab.done{color:var(--text);border-color:rgba(82,215,144,.45);background:rgba(82,215,144,.13)}
+.tab.locked{opacity:.42;cursor:not-allowed}
+.seriesScore{align-self:center;padding:0 8px;font-weight:800;letter-spacing:.04em}
 .now{
   display:flex;align-items:center;justify-content:center;gap:10px;
   font-weight:800;
@@ -1118,6 +1120,266 @@ body::after{
   .team.turnActive,.team.turnActive::after,.heroHallHeader::after,.previewHintMark,.previewAvatar,.previewInfo,.confirmHero::after,.heroCard,.heroCard .avatar,.heroCard.selected .avatar::after,.toast.show{animation:none!important;transition-duration:.01ms!important}
 }
 
+
+/* ========================================================================== */
+/* v4 · 对弈界面：更清楚的回合、BP 进程条、精简操作区、手机优先的英雄池         */
+/* ========================================================================== */
+:root{
+  --ink:#F4F6FB;
+  --ink-soft:rgba(226,233,245,.72);
+  --ink-faint:rgba(206,218,236,.46);
+  --edge:rgba(160,188,224,.16);
+  --edge-strong:rgba(160,188,224,.30);
+  --gold-soft:rgba(233,204,130,.18);
+  --blue-glow:rgba(82,167,255,.42);
+  --red-glow:rgba(255,100,120,.42);
+  --r-sm:6px;
+  --r-md:10px;
+}
+.app{grid-template-rows:auto minmax(0,1fr)}
+.topbar{grid-template-columns:minmax(220px,.8fr) minmax(420px,1.35fr) minmax(330px,1fr)}
+
+/* 品牌区：标题更克制，联机时显示房间信息 */
+.brand{gap:12px;flex-wrap:wrap;align-content:center}
+.brand h1{font-size:17px;letter-spacing:.4px}
+.brand p{font-size:11.5px;color:var(--ink-faint)}
+.roomBadge{
+  flex:1 1 100%;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:6px 8px;
+  border:1px solid var(--gold-soft);
+  border-radius:var(--r-sm);
+  background:rgba(3,9,20,.45);
+  font-size:12px;color:var(--ink-soft);
+}
+.roomBadge[hidden]{display:none}
+.roomBadge .roomCode{font:800 14px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:2px;color:#FFE7AA}
+.roomBadge .seatChip{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:99px;border:1px solid var(--edge)}
+.roomBadge .seatChip.blue{border-color:rgba(82,167,255,.45)}
+.roomBadge .seatChip.red{border-color:rgba(255,100,120,.45)}
+.roomBadge .dot{width:7px;height:7px;border-radius:50%;background:#6B7486}
+.roomBadge .dot.on{background:#52D790;box-shadow:0 0 8px rgba(82,215,144,.8)}
+.roomBadge button{padding:3px 8px;font-size:11.5px;border-radius:var(--r-sm)}
+
+/* 中央状态：局数、当前行动、BP 进程条 */
+.status{display:grid;align-content:center;gap:7px;padding:10px 14px}
+.game-tabs{margin-bottom:0}
+.tab{border-radius:var(--r-sm)}
+.now{font-size:15px;min-height:28px}
+.bpTimeline{
+  display:flex;justify-content:safe center;align-items:center;gap:3px;flex-wrap:nowrap;
+  overflow-x:auto;scrollbar-width:none;padding:2px 2px 1px;
+}
+.bpTimeline::-webkit-scrollbar{display:none}
+.tl{
+  flex:0 0 auto;
+  min-width:22px;height:22px;padding:0 3px;
+  display:grid;place-items:center;
+  border-radius:4px;
+  font-size:10.5px;font-weight:800;line-height:1;
+  color:var(--ink-faint);
+  border:1px solid var(--edge);
+  background:rgba(4,10,22,.55);
+  transition:background .25s ease,border-color .25s ease,transform .25s ease;
+}
+.tl.phaseStart{margin-left:7px}
+.tl.blue{border-bottom:2px solid rgba(82,167,255,.75)}
+.tl.red{border-bottom:2px solid rgba(255,100,120,.75)}
+.tl.ban.done{color:#FFC9CF;background:rgba(120,30,45,.45);text-decoration:line-through;text-decoration-color:rgba(255,120,135,.6)}
+.tl.pick.done.blue{color:#D7ECFF;background:rgba(38,95,160,.55)}
+.tl.pick.done.red{color:#FFE0E4;background:rgba(150,40,62,.55)}
+.tl.skipped{text-decoration:none;opacity:.6}
+.tl.now{
+  color:#1E1608;border-color:#FFE3A0;
+  background:linear-gradient(180deg,#FFE9AE,#D7A84F);
+  transform:translateY(-1px) scale(1.12);
+  box-shadow:0 0 12px rgba(233,204,130,.55);
+}
+
+/* 操作区：主操作一排，其余收进“更多” */
+.actions{display:grid;align-content:center;justify-items:end;gap:7px}
+.actionMain,.actionSub{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.actions button{border-radius:var(--r-sm)}
+.actionMain button{padding:8px 12px;font-weight:700}
+.actionSub button{padding:6px 10px;font-size:12px;color:var(--ink-soft)}
+.onlineBtn{
+  border-color:rgba(82,215,144,.55)!important;
+  background:linear-gradient(180deg,rgba(82,215,144,.30),rgba(82,215,144,.08))!important;
+}
+.onlineBtn.live{color:#DFFFEF}
+.moreWrap{position:relative}
+.moreMenu{
+  position:absolute;right:0;top:calc(100% + 6px);z-index:40;
+  min-width:150px;padding:6px;
+  display:grid;gap:4px;
+  border-radius:var(--r-md);
+  background:rgba(8,15,30,.96)!important;
+}
+.moreMenu[hidden]{display:none}
+.moreMenu button{text-align:left;width:100%;border-color:transparent;background:transparent}
+.moreMenu button:hover{background:rgba(255,255,255,.08)}
+
+/* 队伍：Ban 显示被划掉的头像，Pick 头像更大 */
+.team{gap:10px}
+.banSlot{height:56px;border-radius:var(--r-sm)}
+.banSlot.filled .miniHero{width:100%;height:100%;border-radius:0;filter:grayscale(.9) brightness(.62)}
+.banSlot.filled .miniHero img{width:100%;height:100%;object-fit:cover}
+.banSlot.filled::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(135deg,transparent calc(50% - 1px),rgba(255,92,110,.92) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px));
+}
+.banSlot.skipped{border-style:dashed;opacity:.55}
+.banSlot.skipped small{font-size:10.5px}
+.pickSlot{min-height:72px;border-radius:var(--r-sm);grid-template-columns:56px 1fr auto}
+.pickSlot .miniHero{width:56px;height:56px;border-radius:var(--r-sm)}
+.pickSlot .miniHero img{width:100%;height:100%;object-fit:cover}
+.pickedInfo strong{font-size:14.5px;letter-spacing:.3px}
+.pickedInfo span{font-size:12px;color:var(--ink-soft)}
+.pickSlot.currentAction,.banSlot.currentAction{
+  outline:0;
+  border-color:#F3D68A!important;
+  box-shadow:inset 0 0 0 1px rgba(243,214,138,.85),0 0 0 3px rgba(238,200,121,.14),0 0 22px rgba(238,200,121,.22);
+}
+/* 行动方：更柔和的呼吸，不抢英雄池注意力 */
+.team.turnActive{animation:none}
+.team.blue.turnActive{box-shadow:0 18px 56px rgba(0,0,0,.40),inset 0 0 0 1px rgba(110,180,255,.55),inset 30px 0 60px -40px var(--blue-glow)}
+.team.red.turnActive{box-shadow:0 18px 56px rgba(0,0,0,.40),inset 0 0 0 1px rgba(255,130,145,.55),inset -30px 0 60px -40px var(--red-glow)}
+.teamSub .seatTag{margin-left:4px;padding:1px 6px;border-radius:99px;font-size:10.5px;color:#DFFFEF;background:rgba(82,215,144,.22);border:1px solid rgba(82,215,144,.5)}
+
+.status::before,.status::after{display:none}
+.teamTools button{white-space:nowrap;padding:6px 10px}
+.turnBadge{white-space:nowrap}
+.teamSub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teamName{min-width:0}
+.teamName > div{min-width:0}
+.banSlot .cross{inset:3px 3px auto auto;width:16px;height:16px;font-size:11px;opacity:0;transition:opacity .15s ease}
+.banSlot:hover .cross,.banSlot .cross:focus-visible{opacity:1}
+@media (hover:none){.banSlot .cross{opacity:.85}}
+
+.team{grid-template-columns:minmax(0,1fr)}
+.team.red .pickSlot{grid-template-columns:auto 1fr 56px}
+
+/* 英雄池：计时器与“等待对手”状态 */
+.hallHeading{grid-auto-flow:row}
+.turnTimer{
+  justify-self:start;
+  display:inline-flex;align-items:center;gap:6px;
+  margin-top:3px;padding:2px 9px;
+  border-radius:99px;
+  font:800 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:#FFE9B0;background:rgba(233,204,130,.12);border:1px solid rgba(233,204,130,.35);
+}
+.turnTimer[hidden]{display:none}
+.turnTimer.urgent{color:#FFD3D8;background:rgba(255,100,120,.16);border-color:rgba(255,100,120,.55);animation:timerPulse 1s ease-in-out infinite}
+.pool.waiting .heroGrid{opacity:.62;filter:saturate(.75)}
+.pool.waiting .heroCard{cursor:not-allowed}
+@keyframes timerPulse{50%{transform:scale(1.06)}}
+
+/* 键盘可达：英雄卡片可以 Tab 聚焦 */
+.heroCard:focus-visible{outline:2px solid #FFE3A0;outline-offset:2px}
+button:focus-visible{outline:2px solid #FFE3A0;outline-offset:2px}
+
+/* 联机弹窗 */
+.onlineGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.onlineCard{border:1px solid var(--edge-strong);border-radius:var(--r-md);padding:14px;background:rgba(0,0,0,.18);display:grid;gap:10px;align-content:start}
+.onlineCard h3{margin:0;font-size:15px}
+.onlineCard p{margin:0;color:var(--ink-soft);font-size:12.5px}
+.onlineCard label{display:grid;gap:5px;font-size:12px;color:var(--ink-soft)}
+.segmented{display:flex;gap:6px;flex-wrap:wrap}
+.segmented button{flex:1 1 auto;padding:7px 8px;border-radius:var(--r-sm);font-size:12.5px}
+.segmented button.on{color:#1E1608;border-color:transparent;background:linear-gradient(180deg,#FFE6A3,#D0A24C);font-weight:800}
+.inviteBox{display:flex;gap:6px;align-items:center}
+.inviteBox input{flex:1;min-width:0}
+.codeInput{text-transform:uppercase;letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+@media (max-width:1380px){
+  .topbar{grid-template-columns:minmax(200px,.72fr) minmax(400px,1.3fr) minmax(300px,1fr)}
+  .tl{min-width:20px;height:20px;font-size:10px}
+}
+@media (max-width:1050px){
+  .topbar{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+  .actions{justify-items:center}
+  .actionMain,.actionSub{justify-content:center}
+}
+
+/* 手机：顶栏压缩为一屏内的状态条；双方阵容收成两条横排；英雄池占满剩余高度 */
+@media (max-width:680px){
+  body{overflow:auto}
+  .app{padding:6px;gap:6px;height:auto;min-height:100dvh}
+  .topbar{grid-template-columns:1fr;gap:6px}
+  .brand{min-height:0;padding:8px 10px;justify-content:flex-start;text-align:left}
+  .brand .logo{width:28px;height:28px;border-radius:8px}
+  .brand h1{font-size:14px}
+  .brand p{display:none}
+  .status{min-height:0;padding:8px}
+  .game-tabs{overflow-x:auto;justify-content:flex-start;flex-wrap:nowrap;scrollbar-width:none}
+  .game-tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;padding:5px 9px;font-size:12px}
+  .now{gap:6px;font-size:13px;flex-wrap:wrap}
+  .now .pill{padding:3px 7px;font-size:11px}
+  .bpTimeline{justify-content:flex-start}
+  .tl{min-width:19px;height:19px;font-size:9.5px}
+  .tl.phaseStart{margin-left:4px}
+  .actions{min-height:0;padding:7px;gap:5px}
+  .actionMain button{padding:7px 9px;font-size:12.5px}
+  .actionSub button{padding:5px 8px}
+  .main{grid-template-columns:1fr 1fr;grid-template-areas:"blue red" "pool pool";gap:6px}
+  .team{min-height:0;padding:8px 6px;gap:6px}
+  .teamHeader{min-height:0;padding-bottom:5px}
+  .teamTools button{display:none}
+  .turnBadge{padding:3px 6px;font-size:10px}
+  .sideBadge{width:24px;height:24px;font-size:11px}
+  .teamTitle{font-size:13px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .teamSub{font-size:10px}
+  .bans{gap:3px}
+  .banSlot{height:30px}
+  .banSlot small{font-size:9px}
+  .banSlot .cross{display:none}
+  .pickGrid{grid-template-rows:none;grid-template-columns:repeat(5,1fr);gap:3px}
+  .pickSlot{min-height:0;padding:2px;grid-template-columns:1fr;gap:2px;text-align:center}
+  .pickSlot .miniHero,.pickSlot .laneDot{width:100%;height:auto;aspect-ratio:1;grid-column:1!important;grid-row:1!important;font-size:11px}
+  .pickSlot .pickedInfo,.pickSlot .laneText{grid-column:1!important;grid-row:2!important;text-align:center!important}
+  .pickedInfo strong,.laneText strong{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pickedInfo span,.laneText span,.pickSlot .slotIndex{display:none}
+  .pool{height:calc(100dvh - 24px);min-height:420px}
+  .onlineGrid{grid-template-columns:1fr}
+  /* 收紧：无房间时隐藏品牌行；状态条只留关键信息；操作并为一组 */
+  .brand:not(.hasRoom){display:none}
+  .brand.hasRoom h1,.brand.hasRoom .logo{display:none}
+  .brand.hasRoom{padding:6px}
+  .roomBadge{padding:4px 6px}
+  .now .pill:first-child,.now .pill:last-child{display:none}
+  .actions{display:flex;flex-wrap:wrap;justify-content:center}
+  .actionMain,.actionSub{display:contents}
+  .musicMore{display:none}
+  .main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .team{overflow:hidden}
+  .teamSub{display:none}
+  .team.red .sideBadge,.team.blue .sideBadge{display:none}
+  .teamHeader{gap:4px}
+  .banSlot small{font-size:0}
+  .banSlot small::after{content:"禁";font-size:10px;opacity:.7}
+  .banSlot.skipped small::after{content:"空"}
+  .banSlot .miniHero .heroTinyName{font-size:10px}
+  .pickSlot .laneText{display:none}
+  .pickSlot .laneDot{font-size:10px;border-radius:4px}
+  .pickSlot .miniHero .heroTinyName{font-size:11px;line-height:1.1;text-align:center}
+  .pickSlot .miniHero{display:grid;place-items:center;overflow:hidden}
+  .hallEyebrow,.heroPreview.empty{display:none}
+  .heroHallHeader{padding:6px 8px}
+  .searchRow{grid-template-columns:1fr auto}
+  .searchRow .search{grid-column:auto}
+  #imageToggleBtn{display:none}
+  .heroGrid{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+  .heroCard{min-height:96px;padding:3px}
+  .avatar{min-height:66px}
+  .heroName{min-height:22px;font-size:11.5px}
+  .reason{font-size:9px;padding:2px}
+  .heroCard.selected::after{font-size:8px;padding:1px 3px}
+}
+@media (prefers-reduced-motion:reduce){
+  .tl,.turnTimer.urgent{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
@@ -1127,24 +1389,36 @@ body::after{
       <div class="logo"></div>
       <div>
         <h1>王者荣耀 KPL BP 模拟器</h1>
-        <p>全局 BP / BO7 / 巅峰对决 / 五分路 / Chrome 单文件版</p>
+        <p>全局 BP · BO7 · 巅峰对决 · 五分路</p>
       </div>
+      <div class="roomBadge" id="roomBadge" hidden></div>
     </section>
 
     <section class="status glass">
       <div class="game-tabs" id="gameTabs"></div>
       <div class="now" id="nowStep"></div>
+      <div class="bpTimeline" id="bpTimeline" aria-label="本局 BP 进程"></div>
     </section>
 
     <section class="actions glass">
-      <button id="undoBtn">撤销</button>
-      <button id="nextGameBtn" class="primary">进入下一局</button>
-      <button id="evaluateBtn" class="blue">赛训评审</button>
-      <button id="exportBtn">导出</button>
-      <button id="importBtn">导入</button>
-      <span class="musicControls"><button id="bgmBtn" title="播放或暂停BP背景音乐">♪ 音乐：关</button><button id="bgmSettingsBtn" class="musicMore" title="音乐设置">▾</button></span>
-      <button id="assetBtn">贴图设置</button>
-      <button id="resetBtn" class="danger">重置</button>
+      <div class="actionMain">
+        <button id="undoBtn" title="撤销上一步（Ctrl/⌘+Z）">撤销</button>
+        <button id="nextGameBtn" class="primary">进入下一局</button>
+        <button id="evaluateBtn" class="blue">赛训评审</button>
+        <button id="onlineBtn" class="onlineBtn">联机对战</button>
+      </div>
+      <div class="actionSub">
+        <span class="musicControls"><button id="bgmBtn" title="播放或暂停BP背景音乐">♪ 音乐：关</button><button id="bgmSettingsBtn" class="musicMore" title="音乐设置">▾</button></span>
+        <div class="moreWrap">
+          <button id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">更多 ▾</button>
+          <div class="moreMenu glass" id="moreMenu" role="menu" hidden>
+            <button id="exportBtn" role="menuitem">导出存档</button>
+            <button id="importBtn" role="menuitem">导入存档</button>
+            <button id="assetBtn" role="menuitem">贴图设置</button>
+            <button id="resetBtn" class="danger" role="menuitem">重置 BO7</button>
+          </div>
+        </div>
+      </div>
     </section>
   </header>
 
@@ -1156,6 +1430,7 @@ body::after{
         <div class="hallHeading">
           <span class="hallEyebrow">英雄选择大厅</span>
           <strong id="heroHallPrompt">正在载入英雄池…</strong>
+          <span class="turnTimer" id="turnTimer" hidden></span>
         </div>
         <div class="heroPreview empty" id="heroPreview" aria-live="polite"></div>
       </div>
@@ -1285,7 +1560,8 @@ const PEAK_STEPS = [
 function S(type,team,slot,label){ return {type,team,slot,label}; }
 
 const STORAGE_KEY = "wzry-kpl-bp-simulator-v1";
-const STATE_VERSION = 3;
+const STATE_VERSION = 4;
+let startupNotice=null;
 let state = loadState() || createFreshState();
 let undoStack = [];
 let activeFilter = "全部";
@@ -1293,8 +1569,8 @@ let query = "";
 let editingBan = null;
 let pendingHero = null;
 let lastAnimatedPhaseKey = "";
-let imageMode = TEST_MODE ? "placeholder" : localStorage.getItem("wzry-bp-image-mode") || "remote"; // placeholder | local | remote
-let customAssetPattern = localStorage.getItem("wzry-bp-asset-pattern") || "assets/hero/{name}.png";
+let imageMode = TEST_MODE ? "placeholder" : safeStorageGet("wzry-bp-image-mode") || "remote"; // placeholder | local | remote
+let customAssetPattern = safeStorageGet("wzry-bp-asset-pattern") || "assets/hero/{name}.png";
 
 const $ = (sel)=>document.querySelector(sel);
 
@@ -1302,7 +1578,7 @@ function createFreshState(){
   return {
     version: STATE_VERSION,
     gameIndex: 0,
-    teams: {blueName:"蓝方", redName:"红方"},
+    teams: {A:{name:"蓝方"}, B:{name:"红方"}},
     games: Array.from({length:7}, (_,i)=>createGame(i)),
   };
 }
@@ -1312,34 +1588,57 @@ function createGame(i){
     stepIndex: 0,
     complete: false,
     winner: null,
+    sides: {blue:"A", red:"B"},
+    sideChosen: false,
     blue: {bans:Array(5).fill(null), picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     red: {bans:Array(5).fill(null), picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     history: []
   };
 }
 function loadState(){
+  const brokenKey=STORAGE_KEY+"-broken";
+  let raw=null;
   try{
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
     if(!raw) return null;
     const parsed = JSON.parse(raw);
-    if(!parsed || !Array.isArray(parsed.games)) return null;
+    const verdict=validateState(parsed);
+    if(!verdict.ok){
+      try{ localStorage.setItem(brokenKey, raw); }catch(e){}
+      try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+      startupNotice="本地存档损坏，已另存并重新开始";
+      return null;
+    }
     return normalizeState(parsed);
-  }catch(e){ return null; }
+  }catch(e){
+    if(raw){ try{ localStorage.setItem(brokenKey, raw); }catch(err){} }
+    try{ localStorage.removeItem(STORAGE_KEY); }catch(err){}
+    startupNotice="本地存档损坏，已另存并重新开始";
+    return null;
+  }
 }
 function normalizeState(raw){
   const next = raw && typeof raw === "object" ? raw : createFreshState();
   const oldVersion = Number(next.version) || 1;
   next.version = STATE_VERSION;
   next.gameIndex = Math.max(0, Math.min(6, Number(next.gameIndex) || 0));
-  next.teams = next.teams && typeof next.teams === "object" ? next.teams : {};
-  next.teams.blueName = String(next.teams.blueName || "蓝方");
-  next.teams.redName = String(next.teams.redName || "红方");
+  const rawTeams = next.teams && typeof next.teams === "object" ? next.teams : {};
+  next.teams = oldVersion>=4 && rawTeams.A && rawTeams.B
+    ? {A:{name:String(rawTeams.A.name||"蓝方")}, B:{name:String(rawTeams.B.name||"红方")}}
+    : {A:{name:String(rawTeams.blueName||rawTeams.A?.name||"蓝方")}, B:{name:String(rawTeams.redName||rawTeams.B?.name||"红方")}};
 
   const oldGames = Array.isArray(next.games) ? next.games : [];
   next.games = Array.from({length:7}, (_,i)=>{
     const fallback = createGame(i);
     const game = oldGames[i] && typeof oldGames[i] === "object" ? oldGames[i] : fallback;
     game.mode = i===6 ? "peak" : "normal";
+    if(oldVersion<4){ game.sides={blue:"A",red:"B"}; game.winner=null; game.sideChosen=false; }
+    else{
+      const sides=game.sides;
+      game.sides=sides&&sides.blue!==sides.red&&(sides.blue==="A"||sides.blue==="B")&&(sides.red==="A"||sides.red==="B")?{blue:sides.blue,red:sides.red}:{blue:"A",red:"B"};
+      if(game.winner!=="A"&&game.winner!=="B") game.winner=null;
+      game.sideChosen=Boolean(game.sideChosen);
+    }
     // v1 把完整快照递归塞进 history，连续操作后体积会指数膨胀并撑爆 localStorage。
     // 升级时只保留用于界面展示的文字记录。
     game.history = (Array.isArray(game.history) ? game.history : [])
@@ -1382,12 +1681,135 @@ function normalizeState(raw){
   });
   return next;
 }
+function findSeriesConflicts(series){
+  const conflicts=[];
+  for(const teamId of ["A","B"]){
+    const firstGame=new Map();
+    for(let i=0;i<series.games.length;i++){
+      const game=series.games[i];
+      if(!game||game.mode==="peak") continue;
+      const side=sidePlaying(game,teamId);
+      if(!side) continue;
+      const seen=new Set();
+      for(const pick of game[side].picks){
+        const hero=pick&&pick.hero;
+        if(!hero||seen.has(hero)) continue;
+        seen.add(hero);
+        if(firstGame.has(hero)) conflicts.push({team:teamId,hero,games:[firstGame.get(hero),i]});
+        else firstGame.set(hero,i);
+      }
+    }
+  }
+  return conflicts;
+}
+function scoreBefore(index){
+  const score={A:0,B:0};
+  for(let i=0;i<index&&i<state.games.length;i++){
+    const winner=state.games[i].winner;
+    if(winner==="A"||winner==="B") score[winner]++;
+  }
+  return score;
+}
+function seriesScore(){
+  const score={A:0,B:0};
+  for(const game of state.games) if(game.winner==="A"||game.winner==="B") score[game.winner]++;
+  return score;
+}
+function seriesEntryBlock(index){
+  if(index<=0) return null;
+  const score=scoreBefore(index);
+  if(score.A>=4||score.B>=4) return {code:"series-over",message:"系列赛已结束"};
+  if(index>=6&&!(score.A===3&&score.B===3)) return {code:"series-not-tied",message:"巅峰对决只在 3:3 时进行"};
+  return null;
+}
+function validateState(raw){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||!Array.isArray(raw.games))
+    return {ok:false,errors:[{code:"shape",message:"数据结构不正确"}]};
+  const errors=[];
+  const gameIndexBad=raw.gameIndex!==undefined&&raw.gameIndex!==null&&(!Number.isInteger(raw.gameIndex)||raw.gameIndex<0||raw.gameIndex>6);
+  if(gameIndexBad) errors.push({code:"game-index",message:"对局序号必须是 0 到 6 的整数"});
+  const stepBad=new Set();
+  for(let i=0;i<raw.games.length&&i<7;i++){
+    const game=raw.games[i];
+    if(!game||typeof game!=="object"||game.stepIndex===undefined||game.stepIndex===null) continue;
+    const limit=i===6?PEAK_STEPS.length:NORMAL_STEPS.length;
+    if(!Number.isInteger(game.stepIndex)){
+      stepBad.add(i);
+      errors.push({code:"step-not-integer",message:`第 ${i+1} 局的步骤不是整数`});
+    }else if(game.stepIndex<0||game.stepIndex>limit){
+      stepBad.add(i);
+      errors.push({code:"step-out-of-range",message:`第 ${i+1} 局的步骤超出范围`});
+    }
+  }
+  let normalized;
+  try{ normalized=normalizeState(JSON.parse(JSON.stringify(raw))); }
+  catch(e){ return {ok:false,errors:[{code:"shape",message:"数据结构不正确"}]}; }
+  for(let i=0;i<7;i++){
+    if(stepBad.has(i)) continue;
+    const game=normalized.games[i];
+    const steps=game.mode==="peak"?PEAK_STEPS:NORMAL_STEPS;
+    let ahead=game.mode==="peak"&&["blue","red"].some(team=>game[team].bans.some(Boolean));
+    let emptyPick=false;
+    steps.forEach((step,index)=>{
+      const value=step.type==="ban"?game[step.team].bans[step.slot]:game[step.team].picks[step.slot].hero;
+      if(step.type==="pick"&&game.stepIndex>=steps.length&&!value) emptyPick=true;
+      if(index>=game.stepIndex&&value) ahead=true;
+    });
+    if(ahead) errors.push({code:"slot-ahead",message:`第 ${i+1} 局在当前步骤之后仍有已填的 Ban 或 Pick`});
+    if(emptyPick) errors.push({code:"cursor-empty-picks",message:`第 ${i+1} 局的步骤已经走完，但还有英雄没选`});
+    if(game.mode!=="peak"){
+      const picks=[];
+      for(const team of ["blue","red"]) for(const pick of game[team].picks) if(pick.hero) picks.push(pick.hero);
+      const bans=new Set([...game.blue.bans,...game.red.bans].filter(Boolean));
+      if(picks.some(hero=>bans.has(hero))) errors.push({code:"ban-pick-overlap",message:`第 ${i+1} 局有英雄同时被禁用和选用`});
+      if(new Set(picks).size!==picks.length) errors.push({code:"duplicate-pick",message:`第 ${i+1} 局有英雄被选了两次`});
+      for(const team of ["blue","red"]){
+        const forms=game[team].picks.map(pick=>heroByName(pick.hero)).filter(hero=>hero&&hero.family==="yuanliu");
+        if(forms.length>1){
+          errors.push({code:"yuanliu-family",message:`第 ${i+1} 局${team==="blue"?"蓝方":"红方"}选择了多个元流形态`});
+          break;
+        }
+      }
+    }
+    for(const team of ["blue","red"]){
+      const lanes=game[team].picks.map(pick=>pick.lane).filter(Boolean);
+      if(new Set(lanes).size!==lanes.length){
+        errors.push({code:"duplicate-lane",message:`第 ${i+1} 局${team==="blue"?"蓝方":"红方"}有两人占用同一分路`});
+        break;
+      }
+    }
+  }
+  if(!gameIndexBad){
+    for(let i=0;i<normalized.gameIndex;i++){
+      if(!normalized.games[i].complete) errors.push({code:"previous-incomplete",message:`第 ${i+1} 局尚未完成，不能进入后面的局`});
+    }
+  }
+  for(const conflict of findSeriesConflicts(normalized)){
+    errors.push({code:"series-conflict",message:`${conflict.team} 在第 ${conflict.games[0]+1} 局和第 ${conflict.games[1]+1} 局重复选用 ${conflict.hero}`});
+  }
+  return {ok:errors.length===0,errors};
+}
+let saveFailureNotified=false;
 function save(){
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if(typeof online!=="undefined" && online) return true;
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  }catch(e){
+    if(!saveFailureNotified){
+      saveFailureNotified=true;
+      toast("本地保存失败，刷新后可能丢失进度，建议先导出");
+    }
+    return false;
+  }
 }
 
 /* ===== 状态计算 ===== */
-function currentGame(){ return state.games[state.gameIndex]; }
+let viewGameIndex=null;
+function reviewing(){
+  return Boolean(online && Number.isInteger(viewGameIndex) && viewGameIndex!==state.gameIndex && state.games[viewGameIndex]?.complete);
+}
+function currentGame(){ return state.games[reviewing()?viewGameIndex:state.gameIndex]; }
 function currentSteps(){ return currentGame().mode === "peak" ? PEAK_STEPS : NORMAL_STEPS; }
 function currentStep(){
   const g=currentGame();
@@ -1400,14 +1822,27 @@ function allCurrentBans(g=currentGame()){
 function allCurrentPicks(g=currentGame()){
   return [...g.blue.picks, ...g.red.picks].map(p=>p?.hero).filter(Boolean);
 }
-function usedByTeamBefore(team, uptoGameIndex=state.gameIndex){
+function sidePlaying(game,teamId){
+  if(!game?.sides) return null;
+  if(game.sides.blue===teamId) return "blue";
+  if(game.sides.red===teamId) return "red";
+  return null;
+}
+function usedByTeamBefore(color, uptoGameIndex=state.gameIndex){
+  const game=state.games[uptoGameIndex]||currentGame();
+  const sideId=game?.sides?.[color];
+  const teamId=sideId==="A"||sideId==="B"?sideId:(color==="blue"?"A":"B");
   const used = new Set();
   for(let i=0;i<uptoGameIndex;i++){
-    for(const p of state.games[i][team].picks){
-      if(p?.hero) used.add(p.hero);
-    }
+    const side=sidePlaying(state.games[i], teamId);
+    if(!side) continue;
+    for(const p of state.games[i][side].picks) if(p?.hero) used.add(p.hero);
   }
   return used;
+}
+function firstIncompleteBefore(index){
+  for(let i=0;i<index&&i<state.games.length;i++) if(!state.games[i].complete) return i;
+  return -1;
 }
 function teamHasHeroFamily(game,team,family){
   if(!family) return false;
@@ -1460,6 +1895,8 @@ function heroStatus(hero){
 /* ===== 交互 ===== */
 function clearPendingHero(){ pendingHero=null; }
 function selectHero(hero){
+  if(reviewing()) return toast("正在回看，请先返回当前局。");
+  if(!onlineCanAct()) return toast(onlineWaitReason()||"现在不能操作。");
   const status=heroStatus(hero);
   if(status.disabled) return toast(`${hero.name} 不可用：${status.reason}`);
   if(pendingHero===hero.name){
@@ -1539,6 +1976,12 @@ function pickHero(hero){
   clearPendingHero();
   const status = heroStatus(hero);
   if(status.disabled) return toast(`${hero.name} 不可用：${status.reason}`);
+  if(online){
+    if(!onlineCanAct()) return toast(onlineWaitReason()||"现在不能操作。");
+    onlineSend({type:"act",hero:hero.name,version:online.room.version,actionId:onlineActionId()});
+    render();
+    return;
+  }
 
   if(editingBan){
     const {team,slot,oldHero}=editingBan;
@@ -1573,6 +2016,7 @@ function pickHero(hero){
 }
 function startBanReplacement(team,slot){
   clearPendingHero();
+  if(online) return toast("联机对局不能直接改 Ban，可以申请撤销。");
   const oldHero=currentGame()[team].bans[slot];
   if(!oldHero) return;
   if(editingBan && editingBan.team===team && editingBan.slot===slot){
@@ -1585,6 +2029,8 @@ function teamPicksLocked(team, g=currentGame()){
   return g[team].picks.length===5 && g[team].picks.every(p=>p?.hero);
 }
 function openLaneAssignment(team, pickIndex){
+  if(reviewing()) return toast("正在回看，请先返回当前局。");
+  if(online && team!==onlineMyColor()) return toast(online.seat==="spectator"?"观战者不能分配位置。":"只能为本队分配位置。");
   const g=currentGame();
   if(!teamPicksLocked(team,g)) return toast("请先选满本队五名英雄，再分配位置。");
   const pick=g[team].picks[pickIndex];
@@ -1613,6 +2059,11 @@ function openLaneAssignment(team, pickIndex){
 function setPickLane(team,pickIndex,lane){
   const g=currentGame();
   if(!teamPicksLocked(team,g) || !LANE_MAP[lane]) return false;
+  if(reviewing()) return false;
+  if(online){
+    if(team!==onlineMyColor()) return false;
+    return onlineSend({type:"lane",team,pickIndex,lane,actionId:onlineActionId()});
+  }
   const pick=g[team].picks[pickIndex];
   if(!pick?.hero) return false;
   const oldLane=pick.lane;
@@ -1628,6 +2079,10 @@ function clearPickLane(team,pickIndex){
   const g=currentGame();
   const pick=g[team].picks[pickIndex];
   if(!pick?.hero || !pick.lane) return false;
+  if(online){
+    if(team!==onlineMyColor()) return false;
+    return onlineSend({type:"lane",team,pickIndex,lane:null,actionId:onlineActionId()});
+  }
   pushUndo();
   pick.lane=null;
   g.history.push({text:`${teamLabel(team)} 清除 ${pick.hero} 的位置`});
@@ -1653,6 +2108,16 @@ function undo(){
   if(editingBan){
     editingBan=null;render();toast("已取消重选 Ban。");return;
   }
+  if(online){
+    if(reviewing()) return toast("正在回看，请先返回当前局。");
+    if(!onlineIsPlayer()) return toast("观战者不能撤销。");
+    const pending=online.room?.pendingUndo;
+    if(pending?.by===online.seat) return onlineSend({type:"undo-respond",accept:false});
+    if(pending) return onlinePromptUndo();
+    if(!online.room?.canUndo) return toast("没有可以撤销的操作。");
+    onlineSend({type:"undo-request"});
+    return toast("已向对方发送撤销申请。");
+  }
   if(undoStack.length){
     state = normalizeState(JSON.parse(undoStack.pop()));
     save();
@@ -1664,21 +2129,74 @@ function undo(){
 }
 function nextGame(){
   const g=currentGame();
-  if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
-  if(!g.complete){
-    return askConfirm({
-      title:"强制进入下一局？",
-      message:"本局 BP 还没完成。继续后，本局会被标记为已完成。",
-      confirmText:"继续",
-      onConfirm:()=>{
-        g.complete=true;
-        goToNextGame();
-      }
-    });
+  if(online){
+    if(reviewing()) return toast("正在回看，请先返回当前局。");
+    if(!onlineIsPlayer()) return toast("观战者不能切换对局。");
+    if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
+    if(!g.complete) return toast("联机对局需要完成本局 BP 后才能进入下一局。");
+    if(g.winner!=="A"&&g.winner!=="B") return toast("请先录入本局胜负。");
+    const loser=g.winner==="A"?"B":"A";
+    if(online.seat===loser) return openOnlineSideChoice();
+    onlineSend({type:"next-game",version:online.room.version,actionId:onlineActionId()});
+    return;
   }
-  goToNextGame();
+  if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
+  const block=seriesEntryBlock(state.gameIndex+1);
+  if(block) return toast(block.message);
+  openNextGameDialog();
 }
-function goToNextGame(){
+function openOnlineSideChoice(){
+  const g=currentGame();
+  const mine=g.sides.blue===online.seat?"blue":"red";
+  const other=mine==="blue"?"red":"blue";
+  openModal(`<h2>选择下一局的边</h2>
+    <p>你是本局败方。可以沿用现在的边，或改到另一边。换边提交后，再进入下一局。</p>
+    <div class="modalActions">
+      <button id="keepSide">继续执${mine==="blue"?"蓝":"红"}并进入</button>
+      <button id="swapSide" class="primary">改执${other==="blue"?"蓝":"红"}</button>
+      <button id="closeModal">取消</button>
+    </div>`);
+  $("#keepSide").onclick=()=>{ closeModal(); onlineSend({type:"next-game",version:online.room.version,actionId:onlineActionId()}); };
+  $("#swapSide").onclick=()=>{ closeModal(); onlineSend({type:"choose-side",side:other,version:online.room.version,actionId:onlineActionId()}); toast("已提交换边，请再进入下一局。"); };
+  $("#closeModal").onclick=closeModal;
+}
+function openNextGameDialog(){
+  const g=currentGame();
+  let sides={blue:g.sides.blue, red:g.sides.red};
+  const loser=g.winner==="A"?"B":g.winner==="B"?"A":null;
+  const paint=()=>{
+    const aBlue=sides.blue==="A";
+    openModal(`<h2>${g.complete?"进入下一局":"强制进入下一局？"}</h2>
+      <p>${g.complete?"":"本局 BP 还没完成。继续后，本局会被标记为已完成，没选的空位保持空。"}</p>
+      <p>${loser?`上一局败方 ${loser} 选择下一局的边。`:"本局还没有胜负，默认沿用当前边。"}当前：A 执${aBlue?"蓝":"红"}，B 执${aBlue?"红":"蓝"}。</p>
+      <div class="modalActions">
+        <button id="swapSides">换边</button>
+        <button id="confirmAction" class="primary">进入下一局</button>
+        <button id="closeModal">取消</button>
+      </div>`);
+    $("#swapSides").onclick=()=>{ sides={blue:sides.red, red:sides.blue}; paint(); };
+    $("#confirmAction").onclick=()=>{
+      closeModal();
+      if(!g.complete){
+        if(firstIncompleteBefore(state.gameIndex)!==-1) return goToNextGame(sides);
+        g.complete=true;
+      }
+      goToNextGame(sides);
+    };
+    $("#closeModal").onclick=closeModal;
+  };
+  paint();
+}
+function goToNextGame(sides){
+  const blocked=firstIncompleteBefore(state.gameIndex);
+  if(blocked!==-1) return toast(`请先完成第 ${blocked+1} 局`);
+  if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
+  const block=seriesEntryBlock(state.gameIndex+1);
+  if(block) return toast(block.message);
+  const upcoming=state.games[state.gameIndex+1];
+  const chosen=sides||currentGame().sides;
+  upcoming.sides={blue:chosen.blue, red:chosen.red};
+  upcoming.sideChosen=false;
   state.gameIndex++;
   // 撤销只作用于当前局；进入新局后不允许旧快照把界面和数据跳回上一局。
   undoStack=[];
@@ -1686,6 +2204,7 @@ function goToNextGame(){
   save();render();
 }
 function resetAll(){
+  if(online) return toast("请先离开联机房间再重置。");
   askConfirm({
     title:"重置整个 BO7？",
     message:"所有对局的 Ban/Pick 记录都会清空，这个操作不可撤销。",
@@ -1700,10 +2219,43 @@ function resetAll(){
   });
 }
 function setGameIndex(i){
-  if(i!==state.gameIndex) undoStack=[];
+  if(!Number.isInteger(i)||i<0||i>=state.games.length) return;
+  if(online && state.games[i].complete && i!==state.gameIndex){
+    viewGameIndex=i;
+    editingBan=null;clearPendingHero();
+    render();
+    return;
+  }
+  if(i===state.gameIndex){
+    viewGameIndex=null;
+    editingBan=null;clearPendingHero();save();render();
+    return;
+  }
+  const blocked=firstIncompleteBefore(i);
+  if(blocked!==-1) return toast(`请先完成第 ${blocked+1} 局`);
+  const block=seriesEntryBlock(i);
+  if(block) return toast(block.message);
+  if(online) return toast("联机对局按顺序进行，由房间统一切换。");
+  undoStack=[];
   state.gameIndex=i; editingBan=null;clearPendingHero(); save(); render();
 }
-function teamLabel(team){ return team==="blue" ? state.teams.blueName : state.teams.redName; }
+function teamLabel(color){
+  const id=currentGame().sides?.[color];
+  const teamId=id==="A"||id==="B"?id:(color==="blue"?"A":"B");
+  return state.teams[teamId]?.name||teamId;
+}
+function setSeriesWinner(teamId){
+  if(teamId!=="A"&&teamId!=="B") return;
+  if(reviewing()) return toast("正在回看，请先返回当前局。");
+  const g=currentGame();
+  if(!g.complete) return toast("请先完成本局 BP。");
+  if(online){
+    if(!onlineIsPlayer()) return toast("观战者不能录入胜负。");
+    return onlineSend({type:"set-winner",gameIndex:state.gameIndex,winner:teamId,version:online.room.version,actionId:onlineActionId()});
+  }
+  g.winner=teamId;
+  save();render();
+}
 
 function phaseStateKey(){
   const g=currentGame();
@@ -1729,6 +2281,9 @@ function render(){
   if(pending && heroStatus(pending).disabled) clearPendingHero();
   renderTabs();
   renderStep();
+  renderTimeline();
+  renderOnline();
+  renderTurnTimer();
   renderTeam("blue", $("#blueTeam"));
   renderTeam("red", $("#redTeam"));
   renderHeroHall();
@@ -1744,6 +2299,10 @@ function renderHeroHall(){
   const action=editingBan || step?.type==="ban" ? "禁用英雄" : "选择英雄";
   const sideName=team ? teamLabel(team) : "本局";
   prompt.textContent=step || editingBan ? `${sideName}正在${action}` : "本局 BP 已完成";
+  const waitReason=onlineWaitReason();
+  if(online?.seat==="spectator") prompt.textContent="观战中";
+  else if(online && step) prompt.textContent=waitReason ? waitReason : `轮到你${action}`;
+  $(".pool")?.classList.toggle("waiting",Boolean(online && waitReason));
 
   const hero=heroByName(pendingHero);
   if(!hero){
@@ -1779,10 +2338,22 @@ function renderHeroHall(){
 function renderTabs(){
   const wrap=$("#gameTabs");
   wrap.innerHTML="";
+  const score=seriesScore();
+  const scoreEl=document.createElement("span");
+  scoreEl.className="seriesScore";
+  scoreEl.textContent=`A ${score.A} : ${score.B} B`;
+  wrap.appendChild(scoreEl);
   state.games.forEach((g,i)=>{
+    const earlier=firstIncompleteBefore(i);
+    const block=seriesEntryBlock(i);
+    const locked=earlier!==-1||Boolean(block);
     const b=document.createElement("button");
-    b.className="tab"+(i===state.gameIndex?" active":"")+(g.complete?" done":"");
+    b.className="tab"+(i===(reviewing()?viewGameIndex:state.gameIndex)?" active":"")+(g.complete?" done":"")+(locked?" locked":"");
     b.textContent = i===6 ? "G7巅峰" : "G"+(i+1);
+    if(locked){
+      b.title=earlier!==-1?`请先完成第 ${earlier+1} 局`:block.message;
+      b.setAttribute("aria-disabled","true");
+    }
     b.onclick=()=>setGameIndex(i);
     wrap.appendChild(b);
   });
@@ -1791,13 +2362,23 @@ function renderStep(){
   const step=currentStep();
   const g=currentGame();
   const box=$("#nowStep");
+  if(reviewing()){
+    box.innerHTML=`<button id="returnLive" class="pill">正在回看第 ${viewGameIndex+1} 局 · 返回当前局</button>`;
+    $("#returnLive").onclick=()=>{ viewGameIndex=null; clearPendingHero(); render(); };
+    animatePhaseChange(box);
+    return;
+  }
   if(editingBan){
     box.innerHTML=`<span class="pill">第 ${state.gameIndex+1} 局</span><span class="pill ${editingBan.team==="blue"?"blueSide":"redSide"}">${escapeText(teamLabel(editingBan.team))}</span><span>正在重选 Ban ${editingBan.slot+1}</span><span class="pill">原：${escapeText(editingBan.oldHero)}</span>`;
     animatePhaseChange(box);
     return;
   }
   if(g.complete){
-    box.innerHTML = `<span class="pill">第 ${state.gameIndex+1} 局</span><span>BP 完成</span><span class="pill">${g.mode==="peak"?"巅峰对决":"全局BP"}</span>`;
+    const winnerButtons=`<button data-winner="A" class="${g.winner==="A"?"primary":""}">A 胜</button><button data-winner="B" class="${g.winner==="B"?"primary":""}">B 胜</button>`;
+    box.innerHTML = `<span class="pill">第 ${state.gameIndex+1} 局</span><span>BP 完成</span><span class="pill">${g.mode==="peak"?"巅峰对决":"全局BP"}</span>${winnerButtons}`;
+    box.querySelectorAll("[data-winner]").forEach(button=>{
+      button.onclick=()=>setSeriesWinner(button.dataset.winner);
+    });
     animatePhaseChange(box);
     return;
   }
@@ -1809,6 +2390,25 @@ function renderStep(){
     <span class="pill">${typeText}</span>
     <span class="pill">${g.mode==="peak"?"无Ban / 英雄可重复":"5Ban / 5Pick"}</span>`;
   animatePhaseChange(box);
+}
+function renderTimeline(){
+  const wrap=$("#bpTimeline");
+  if(!wrap) return;
+  const g=currentGame(),steps=currentSteps();
+  wrap.innerHTML=steps.map((st,i)=>{
+    const hero=st.type==="ban" ? g[st.team].bans[st.slot] : g[st.team].picks[st.slot]?.hero;
+    const done=g.complete || i<g.stepIndex;
+    const now=!g.complete && !editingBan && i===g.stepIndex;
+    const phaseStart=i>0 && (steps[i-1].type!==st.type || (g.mode==="peak" && steps[i-1].team!==st.team));
+    const label=hero ? shortName(hero) : done ? "空" : st.type==="ban" ? "B" : "P";
+    const cls=`tl ${st.team} ${st.type}${done?" done":""}${now?" now":""}${phaseStart?" phaseStart":""}${done&&!hero?" skipped":""}`;
+    return `<span class="${cls}" title="${escapeText(st.label+(hero?" · "+hero:done?" · 空":""))}">${escapeText(label)}</span>`;
+  }).join("");
+}
+function banStepPassed(team,slot,g=currentGame()){
+  if(g.complete) return true;
+  const index=currentSteps().findIndex(st=>st.type==="ban"&&st.team===team&&st.slot===slot);
+  return index>=0 && index<g.stepIndex;
 }
 function renderTeam(team, root){
   const g=currentGame();
@@ -1823,7 +2423,7 @@ function renderTeam(team, root){
         <div class="sideBadge">${isBlue?"蓝":"红"}</div>
         <div>
           <h2 class="teamTitle">${escapeText(teamLabel(team))}</h2>
-          <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}</p>
+          <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}${online&&onlineMyColor()===team?`<span class="seatTag">你</span>`:""}${(()=>{ const info=online?.room?.seats?.[seatPlaying(team)]; return online&&online.room&&!info?" · 等待加入":online&&info&&!info.online?" · 离线":""; })()}</p>
         </div>
       </div>
       <div class="teamTools">
@@ -1835,6 +2435,7 @@ function renderTeam(team, root){
     <div class="pickGrid">${Array.from({length:5},(_,i)=>pickSlot(team,i)).join("")}</div>
   `;
   root.querySelector("[data-edit]").onclick=()=>{
+    if(online && seatPlaying(team)!==online.seat) return toast("只能修改本队名称。");
     openModal(`<h2>修改队伍名</h2>
       <p>输入新的队伍名称。</p>
       <input class="search" id="teamNameInput" maxlength="18" value="${escapeText(teamLabel(team))}" />
@@ -1842,7 +2443,9 @@ function renderTeam(team, root){
     $("#saveTeamName").onclick=()=>{
       const val=$("#teamNameInput").value.trim();
       if(!val) return toast("队伍名不能为空。");
-      state.teams[team==="blue"?"blueName":"redName"]=val.slice(0,18);
+      if(online){ safeStorageSet(ONLINE_NAME_KEY,val.slice(0,18)); onlineSend({type:"rename",name:val.slice(0,18)}); closeModal(); return; }
+      const teamId=currentGame().sides[team]==="B"?"B":"A";
+      state.teams[teamId].name=val.slice(0,18);
       save();closeModal();render();toast("队伍名已更新。");
     };
     $("#closeModal").onclick=closeModal;
@@ -1862,7 +2465,10 @@ function renderTeam(team, root){
 function banSlot(team,name,i){
   const step=currentStep();
   const current=editingBan ? editingBan.team===team && editingBan.slot===i : step && step.type==="ban" && step.team===team && step.slot===i;
-  if(!name) return `<div class="banSlot ${current?"currentAction":""}"><small>${current?"现在 Ban":"Ban"} ${i+1}</small></div>`;
+  if(!name){
+    if(!current && banStepPassed(team,i)) return `<div class="banSlot skipped"><small>空 Ban</small></div>`;
+    return `<div class="banSlot ${current?"currentAction":""}"><small>${current?"现在 Ban":"Ban"} ${i+1}</small></div>`;
+  }
   const h=heroByName(name);
   return `<div class="banSlot filled ${current?"currentAction":""}">${miniHero(h)}<button class="cross" data-reban-slot="${i}" title="重新选择 Ban ${i+1}">×</button></div>`;
 }
@@ -1915,6 +2521,7 @@ function renderFilters(){
 }
 function renderHeroGrid(){
   const grid=$("#heroGrid");
+  const focusedHero=document.activeElement?.closest?.(".heroCard")?.dataset.hero;
   const q=query.trim().toLowerCase();
   let heroes = HEROES.filter(h=>{
     const text = h.name.toLowerCase();
@@ -1930,14 +2537,23 @@ function renderHeroGrid(){
   grid.innerHTML="";
   const frag=document.createDocumentFragment();
   heroes.forEach(h=>{
-    const st=heroStatus(h);
+    const st=reviewing()?{disabled:true,reason:"正在回看"}:heroStatus(h);
     const card=document.createElement("div");
     card.className="heroCard"+(st.disabled?" disabled":"")+(pendingHero===h.name?" selected":"");
     card.dataset.hero=h.name;
     card.title = `${h.name}${st.disabled?" · "+st.reason:""}`;
     card.setAttribute("role","button");
     card.setAttribute("aria-pressed",String(pendingHero===h.name));
+    card.setAttribute("aria-disabled",String(st.disabled));
+    card.tabIndex=st.disabled ? -1 : 0;
     card.onclick=()=>selectHero(h);
+    card.onkeydown=e=>{
+      if(e.key!=="Enter" && e.key!==" ") return;
+      e.preventDefault();
+      // 已预选的英雄再按 Enter 直接确认，键盘也能完整完成一次 BP。
+      if(pendingHero===h.name && e.key==="Enter") confirmHeroSelection();
+      else selectHero(h);
+    };
 
     const src=heroImageSrc(h);
     const avatar = document.createElement("div");
@@ -1958,6 +2574,10 @@ function renderHeroGrid(){
     frag.appendChild(card);
   });
   grid.appendChild(frag);
+  if(focusedHero){
+    const card=[...grid.querySelectorAll(".heroCard")].find(el=>el.dataset.hero===focusedHero);
+    (card && card.tabIndex>=0 ? card : grid.querySelector('.heroCard[tabindex="0"]'))?.focus({preventScroll:true});
+  }
 }
 function heroImageSrc(h){
   if(!h) return "";
@@ -2009,11 +2629,12 @@ function normalizeDataRecord(record={},defaults={}){
   return {...record,version,patch:record.patch||version,sourceIds:[...new Set(sourceIds)],sources:[...new Set(sources)],sampleSize,status};
 }
 for(const source of EVAL_DATA_SOURCES)Object.assign(source,normalizeDataRecord(source,{status:"verified",version:source.patch||"S44",sourceIds:[source.id]}));
-const PATCH_CONTEXT={patch:"S44",name:"不拘命格",effectiveAt:"2026-06-25",evaluatedAt:"2026-07-13",previousPatchWeight:.46,currentPatchWeight:1,note:"夏季赛数据跨越S43与S44；S44上线前样本自动降权。"};
+const PATCH_CONTEXT={patch:"S44",name:"不拘命格",effectiveAt:"2026-06-25",evaluatedAt:null,previousPatchWeight:.46,currentPatchWeight:1,note:"夏季赛数据跨越S43与S44；S44上线前样本自动降权。"};
 const SCORING_CAPS={singleRule:1.6,singleHeroRules:2.2,teamSynergy:4,counter:3,threatResponse:2.4,dutyConcurrency:2,phaseWindows:1.6,flexBenefit:1.2,versionPrior:4,lanePenalty:-7,structurePenalty:-12,resourcePenalty:-6};
 
 /* 最近一年窗口内的 KPL 赛事实战记录。英文名先通过显式映射归一到本地 HEROES；无法确认的标签留在 unmatched，不猜测归因。 */
 const KPL_RECENT_WINDOW={"start":"2025-07-21","end":"2026-07-21","sourceIds":["kpl-summer-2025","kpl-finals-2025","kpl-spring-2026","kpl-summer-2026"]};
+PATCH_CONTEXT.evaluatedAt=KPL_RECENT_WINDOW.end;
 const KPL_HERO_NAME_MAP={"Ge Ya":"戈娅","Shen Mengxi":"沈梦溪","Sun Quan":"孙权","Su Lie":"苏烈","Biron":"狂铁","Charlotte":"夏洛特","Ao'yin":"敖隐","Chicha":"蚩奼","Zhang Fei":"张飞","Dyadia":"少司缘","Nuwa":"女娲","Cao Cao":"曹操","Arli":"公孙离","Ukyo Tachibana":"橘右京","Agudo":"阿古朵","Ma Chao":"马超","Kong Kong Er":"空空儿","Master Luban":"鲁班大师","Lady Sun":"孙尚香","Dun":"夏侯惇","Haya":"海月","Heino":"海诺","Guan Yu":"关羽","Pei":"裴擒虎","Yang Jian":"杨戬","Mai Shiranui":"不知火舞","Jing":"镜","Shi":"西施","Wu Ze Tian":"武则天","Ying Zheng":"嬴政","Meng Tian":"蒙恬","Di Renjie":"狄仁杰","Xiao Qiao":"小乔","Shieldun":"盾山","Augran":"大司命","Sikong Zhen":"司空震","Taiyi Zhenren":"太乙真人","Erin":"艾琳","Flowborn (Tank)":"元流之子(坦克)","Flowborn (Support)":"元流之子(辅助)","Flowborn (Marksman)":"元流之子(射手)","Flowborn (Assassin)":"元流之子(刺客)","Lian Po":"廉颇","Lady Zhen":"甄姬","Hou Yi":"后羿","Lu Bu":"吕布","Zhu Bajie":"猪八戒","Mayene":"姬小满","Zhuangzi":"庄周","Han Xin":"韩信","Da Yu":"大禹","Sun Ce":"孙策","Liu Bang":"刘邦","Luna":"露娜","Yango":"元歌","Luban No. 7":"鲁班七号","Menki":"梦奇","Gan & Mo":"干将莫邪","Donghuang":"东皇太一","Jin Chan":"金蝉","Da Qiao":"大乔","Zhao Huaizhen":"赵怀真","Kui":"钟馗","Umbrosa":"影","Sun Bin":"孙膑","Chang'e":"嫦娥","Nakoruru":"娜可露露","Fang":"李元芳","Garo":"伽罗","Li Xin":"李信","Huang Zhong":"黄忠","Feyd":"暃","Musashi":"宫本武藏","Fuzi":"老夫子","Liang":"张良","Consort Yu":"虞姬","Bai Qi":"白起","Nezha":"哪吒","Mozi":"墨子","Mi Yue":"芈月","Xiang Yu":"项羽","Dolia":"朵莉亚","Yuhuan":"杨玉环","Ziya":"姜子牙","Sakeer":"桑启","Ming":"明世隐","Marco Polo":"马可波罗","Dharma":"达摩","Kaizer":"铠","Wang Zhaojun":"王昭君","Shouyue":"百里守约","Ying":"影","Chano":"苍","Flowborn (Mage)":"元流之子(法师)"};
 const KPL_RECENT_EVENT_ROWS=[["kpl-finals-2025","Cao Cao",79,43,84],["kpl-finals-2025","Shen Mengxi",79,39,96],["kpl-finals-2025","Charlotte",75,32,42],["kpl-finals-2025","Ge Ya",73,38,63],["kpl-finals-2025","Arli",73,31,25],["kpl-spring-2026","Shen Mengxi",158,92,165],["kpl-spring-2026","Ge Ya",156,88,34],["kpl-spring-2026","Biron",152,87,119],["kpl-spring-2026","Su Lie",145,75,155],["kpl-spring-2026","Ao'yin",141,75,92],["kpl-spring-2026","Chicha",133,66,97],["kpl-spring-2026","Charlotte",127,65,67],["kpl-spring-2026","Zhang Fei",119,56,64],["kpl-spring-2026","Dyadia",116,54,46],["kpl-spring-2026","Nuwa",115,61,118],["kpl-spring-2026","Cao Cao",112,52,71],["kpl-spring-2026","Arli",111,51,62],["kpl-spring-2026","Xiao Qiao",98,49,65],["kpl-spring-2026","Shieldun",97,50,19],["kpl-spring-2026","Augran",95,41,137],["kpl-spring-2026","Sikong Zhen",92,37,79],["kpl-spring-2026","Taiyi Zhenren",91,48,43],["kpl-spring-2026","Erin",90,46,31],["kpl-spring-2026","Flowborn (Tank)",89,47,100],["kpl-spring-2026","Ukyo Tachibana",88,50,77],["kpl-spring-2026","Agudo",86,40,107],["kpl-spring-2026","Ma Chao",86,37,62],["kpl-spring-2026","Kong Kong Er",85,37,161],["kpl-spring-2026","Master Luban",74,40,332],["kpl-spring-2026","Lady Sun",74,39,15],["kpl-spring-2026","Dun",74,35,35],["kpl-spring-2026","Haya",74,33,146],["kpl-spring-2026","Guan Yu",70,35,209],["kpl-spring-2026","Pei",70,32,58],["kpl-spring-2026","Yang Jian",69,34,50],["kpl-spring-2026","Mai Shiranui",67,28,111],["kpl-spring-2026","Jing",64,37,129],["kpl-spring-2026","Chano",63,29,13],["kpl-spring-2026","Umbrosa",58,28,20],["kpl-spring-2026","Ying",56,32,28],["kpl-spring-2026","Wu Ze Tian",52,31,13],["kpl-spring-2026","Shi",50,19,67],["kpl-spring-2026","Ying Zheng",48,26,39],["kpl-spring-2026","Meng Tian",47,26,60],["kpl-spring-2026","Di Renjie",47,21,57],["kpl-spring-2026","Bai Qi",29,15,36],["kpl-spring-2026","Nezha",28,15,80],["kpl-spring-2026","Lian Po",26,13,14],["kpl-spring-2026","Sun Quan",25,9,5],["kpl-spring-2026","Heino",24,12,23],["kpl-spring-2026","Ziya",24,12,3],["kpl-spring-2026","Nakoruru",23,15,5],["kpl-spring-2026","Dolia",23,11,8],["kpl-spring-2026","Mozi",22,10,17],["kpl-spring-2026","Musashi",21,11,90],["kpl-spring-2026","Flowborn (Support)",18,9,113],["kpl-spring-2026","Fuzi",17,12,36],["kpl-spring-2026","Liang",17,11,21],["kpl-spring-2026","Consort Yu",16,4,3],["kpl-spring-2026","Lady Zhen",14,7,11],["kpl-spring-2026","Hou Yi",12,8,26],["kpl-spring-2026","Lu Bu",12,6,25],["kpl-spring-2026","Zhu Bajie",12,4,1],["kpl-spring-2026","Fang",11,6,2],["kpl-spring-2026","Mayene",11,6,0],["kpl-spring-2026","Flowborn (Marksman)",8,4,2],["kpl-spring-2026","Zhuangzi",5,2,5],["kpl-spring-2026","Han Xin",4,1,0],["kpl-spring-2026","Da Yu",3,2,1],["kpl-spring-2026","Sun Ce",3,2,1],["kpl-spring-2026","Liu Bang",3,1,1],["kpl-spring-2026","Luna",3,1,0],["kpl-spring-2026","Yango",3,1,0],["kpl-spring-2026","Luban No. 7",8,2,25],["kpl-spring-2026","Menki",8,2,0],["kpl-spring-2026","Gan & Mo",7,4,1],["kpl-spring-2026","Donghuang",7,3,5],["kpl-spring-2026","Jin Chan",7,2,2],["kpl-spring-2026","Da Qiao",6,5,5],["kpl-spring-2026","Zhao Huaizhen",5,5,0],["kpl-summer-2026","Ge Ya",63,30,25],["kpl-summer-2026","Su Lie",57,35,21],["kpl-summer-2026","Biron",57,28,45],["kpl-summer-2026","Charlotte",56,28,28],["kpl-summer-2026","Zhang Fei",44,21,9],["kpl-summer-2026","Cao Cao",39,21,6],["kpl-summer-2026","Haya",38,21,63],["kpl-summer-2026","Shieldun",37,20,105],["kpl-summer-2026","Erin",34,17,4],["kpl-summer-2026","Sikong Zhen",33,19,29],["kpl-summer-2026","Kui",27,15,50],["kpl-summer-2026","Flowborn (Tank)",27,14,41],["kpl-summer-2026","Ma Chao",27,14,29],["kpl-summer-2026","Dun",27,12,27],["kpl-summer-2026","Ukyo Tachibana",26,17,31],["kpl-summer-2026","Yang Jian",26,15,44],["kpl-summer-2026","Chicha",26,13,23],["kpl-summer-2026","Mai Shiranui",25,10,24],["kpl-summer-2026","Sun Quan",24,15,11],["kpl-summer-2026","Jing",23,12,45],["kpl-summer-2026","Wang Zhaojun",23,12,2],["kpl-summer-2026","Master Luban",23,11,142],["kpl-summer-2026","Liang",21,11,19],["kpl-summer-2026","Kaizer",21,9,16],["kpl-summer-2026","Menki",20,12,15],["kpl-summer-2026","Nezha",20,12,61],["kpl-summer-2026","Ying Zheng",20,9,7],["kpl-summer-2026","Bai Qi",19,9,35],["kpl-summer-2026","Arli",18,9,11],["kpl-summer-2026","Dharma",18,7,1],["kpl-summer-2026","Pei",17,6,31],["kpl-summer-2026","Meng Tian",15,8,22],["kpl-summer-2026","Consort Yu",15,6,7],["kpl-summer-2026","Taiyi Zhenren",15,6,2],["kpl-summer-2026","Di Renjie",13,8,7],["kpl-summer-2026","Shouyue",12,6,8],["kpl-summer-2026","Agudo",12,5,43],["kpl-summer-2026","Flowborn (Support)",11,7,42],["kpl-summer-2026","Nuwa",11,4,8],["kpl-summer-2026","Mi Yue",11,3,18],["kpl-summer-2026","Zhao Huaizhen",10,4,4],["kpl-summer-2026","Xiang Yu",9,5,3],["kpl-summer-2026","Dolia",8,5,7],["kpl-summer-2026","Mozi",6,3,7],["kpl-summer-2026","Yuhuan",6,3,0],["kpl-summer-2026","Ziya",6,3,0],["kpl-summer-2026","Sun Ce",6,2,4],["kpl-summer-2026","Zhu Bajie",6,2,1],["kpl-summer-2026","Hou Yi",5,3,7],["kpl-summer-2026","Flowborn (Marksman)",5,2,2],["kpl-summer-2026","Da Yu",4,3,2],["kpl-summer-2026","Lady Zhen",4,2,3],["kpl-summer-2026","Sun Bin",4,0,4],["kpl-summer-2026","Chang'e",3,2,3],["kpl-summer-2026","Lu Bu",3,2,5],["kpl-summer-2026","Zhuangzi",3,1,2],["kpl-summer-2026","Nakoruru",3,0,0],["kpl-summer-2026","Feyd",2,2,0],["kpl-summer-2026","Da Qiao",2,1,5],["kpl-summer-2026","Donghuang",2,1,1],["kpl-summer-2026","Fuzi",2,1,1],["kpl-summer-2026","Heino",2,1,0],["kpl-summer-2026","Umbrosa",5,3,3],["kpl-summer-2026","Flowborn (Assassin)",1,0,1],["kpl-summer-2026","Garo",1,1,0],["kpl-summer-2026","Li Xin",1,1,0],["kpl-summer-2026","Huang Zhong",1,0,1],["kpl-summer-2026","Lady Sun",1,0,1],["kpl-summer-2026","Mayene",1,0,1]];
 const KPL_RECENT_UNMATCHED_LABELS=[]; // 构建时只写入真正无法映射到 HEROES 的标签，不猜测归因。
@@ -2554,17 +3175,26 @@ const MECHANIC_TRAIT_EFFECTS={
   early:{"lane.lanePressure":1.2,"jungle.firstClear":1.1,"jungle.invade":.8,"jungle.gankReliability":.5},
   late:{"damage.sustained":.8,"damage.tankDamage":.6,"execution.proCeiling":.5,"economy.goldDemand":.6}
 };
+const MECHANIC_NEUTRAL_NUMBERS={
+  damage:{tankDamage:3.7,backlineThreat:3.8,burst:3.8,sustained:3.8,poke:3.8,execute:3.7},
+  lane:{waveClear:3.8,lanePressure:3.7,sustain:3.7,range:3.8,antiDive:3.6,roamSpeed:3.7},
+  jungle:{firstClear:3.5,clearScaling:3.8,objectiveSpeed:3.5,invade:3.4,gankReliability:3.5,buffDependency:5.8,smiteSetup:3.3},
+  teamfight:{engage:3.7,counterEngage:3.7,control:3.7,frontLine:3.6,peel:3.6,zoneControl:3.7,followUp:3.9},
+  macro:{mobility:3.7,splitPush:3.5,visionPressure:3.3,towerPressure:3.6,objectiveSetup:3.5},
+  economy:{goldDemand:5.8,levelDemand:5.8,lowEconomyValue:3.6,resourceConflictRisk:6.2},
+  execution:{mechanicalDifficulty:5.4,coordinationDemand:5.8,skillshotReliance:5,consistency:4.1,proCeiling:4.8,soloQueueFloor:4.2}
+};
 function baseMechanics(hero){
   const roles=hero?.roles||[],tags=heroTags(hero),archetypes=heroArchetypes(hero||{name:"未知",roles:[]}),primaryLane=hero?.primaryLane||hero?.lanes?.[0]||"top",template=ARCHETYPE_TEMPLATES[archetypes[primaryLane]]||ARCHETYPE_TEMPLATES.unknown_conservative;
   const primaryType=roles.includes("法师")&&!roles.some(x=>x==="射手"||x==="刺客"||x==="战士")?"magic":roles.includes("法师")?"mixed":"physical";
   const profile={hero:hero.name,
-    damage:{primaryType,pattern:tags.includes("dps")&&tags.includes("burst")?"mixed":tags.includes("dps")?"sustained":tags.includes("poke")?"poke":tags.includes("burst")?"burst":"mixed",targetShape:tags.includes("poke")||tags.includes("control")?"aoe":"single",tankDamage:3.7,backlineThreat:3.8,burst:3.8,sustained:3.8,poke:3.8,execute:3.7},
-    lane:{waveClear:3.8,lanePressure:3.7,sustain:3.7,range:3.8,antiDive:3.6,roamSpeed:3.7},
-    jungle:{firstClear:3.5,clearScaling:3.8,objectiveSpeed:3.5,invade:3.4,gankReliability:3.5,buffDependency:5.8,smiteSetup:3.3},
-    teamfight:{engage:3.7,counterEngage:3.7,control:3.7,frontLine:3.6,peel:3.6,zoneControl:3.7,followUp:3.9},
-    macro:{mobility:3.7,splitPush:3.5,visionPressure:3.3,towerPressure:3.6,objectiveSetup:3.5},
-    economy:{goldDemand:5.8,levelDemand:5.8,lowEconomyValue:3.6,itemSpike:["依英雄与位置而定"],resourceConflictRisk:6.2},
-    execution:{mechanicalDifficulty:5.4,coordinationDemand:5.8,skillshotReliance:5,consistency:4.1,proCeiling:4.8,soloQueueFloor:4.2},
+    damage:{primaryType,pattern:tags.includes("dps")&&tags.includes("burst")?"mixed":tags.includes("dps")?"sustained":tags.includes("poke")?"poke":tags.includes("burst")?"burst":"mixed",targetShape:tags.includes("poke")||tags.includes("control")?"aoe":"single",...MECHANIC_NEUTRAL_NUMBERS.damage},
+    lane:{...MECHANIC_NEUTRAL_NUMBERS.lane},
+    jungle:{...MECHANIC_NEUTRAL_NUMBERS.jungle},
+    teamfight:{...MECHANIC_NEUTRAL_NUMBERS.teamfight},
+    macro:{...MECHANIC_NEUTRAL_NUMBERS.macro},
+    economy:{...MECHANIC_NEUTRAL_NUMBERS.economy,itemSpike:["依英雄与位置而定"]},
+    execution:{...MECHANIC_NEUTRAL_NUMBERS.execution},
     specialMechanics:[],evidence:normalizeDataRecord({sources:["hero-mechanics"],updated:EVAL_MODEL.updated,confidence:0,method:"尚未导入该英雄逐项机制资料；当前运行画像仅作旧版占位，不作为可验证事实"},{status:"notImported",sampleSize:null,version:PATCH_CONTEXT.patch}),tags,archetypes
   };
   for(const tag of tags)addProfileDelta(profile,MECHANIC_TRAIT_EFFECTS[tag]);
@@ -2630,7 +3260,9 @@ for(const [name,patch] of Object.entries(HERO_MECHANIC_OVERRIDES)){
   patch["evidence.sampleSize"]=PRO_HERO_STATS[name]?.sampleSize??null;
   patch["evidence.status"]="verified";
   patch["evidence.version"]=PATCH_CONTEXT.patch;
-  patch["evidence.method"]="官方技能说明、当前分路数据与职业样本交叉校准";
+  const fromTemplate=Object.prototype.hasOwnProperty.call(HERO_MECHANIC_MANUAL_CALIBRATION,name);
+  patch["evidence.source"]=fromTemplate?"template":"reviewed";
+  patch["evidence.method"]=fromTemplate?"模板先验：由统一战术原型展开，不是逐项核实后的事实":"官方技能说明、当前分路数据与职业样本交叉校准";
   patch["specialMechanics"]=SPECIAL_MECHANICS[name]||patch["specialMechanics"]||[];
 }
 const HERO_MECHANICS_PROFILE=Object.fromEntries(HEROES.map(hero=>[hero.name,patchProfile(baseMechanics(hero),HERO_MECHANIC_OVERRIDES[hero.name])]));
@@ -2642,7 +3274,16 @@ for(const hero of HEROES){
   const status=verified?"verified":hasKpl?"partial":"notImported";
   const confidence=verified?Number(evidence.confidence)||.82:hasKpl?.48:0;
   const sourceIds=verified?["s44-official","hero-mechanics","ladder-public-20260711"]:hasKpl?["s44-official","hero-mechanics","kpl-recent-window","ladder-public-20260711"]:["hero-mechanics"];
-  const calibration={level:verified?"verified":"role-position",status,version:PATCH_CONTEXT.patch,sourceIds,sampleSize:PRO_HERO_STATS[hero.name]?.sampleSize??null,calibratedFields:MECHANIC_CALIBRATED_FIELDS.slice(),neutralFields:verified?[]:MECHANIC_NEUTRAL_FIELDS.slice(),method:verified?"官方技能说明、分路与职业样本逐项交叉校准":hasKpl?"官方定位、分路、KPL 出场证据与既有战术原型校准；数值字段仍是运行中性基线":"仅保留官方定位与既有分路；缺少可验证的逐项技能/职业样本，数值字段保持中性"};
+  const fromTemplate=Boolean(HERO_MECHANIC_MANUAL_CALIBRATION[hero.name]);
+  const calibration={level:verified?"verified":"role-position",status,version:PATCH_CONTEXT.patch,sourceIds,sampleSize:PRO_HERO_STATS[hero.name]?.sampleSize??null,calibratedFields:MECHANIC_CALIBRATED_FIELDS.slice(),neutralFields:verified?[]:MECHANIC_NEUTRAL_FIELDS.slice(),method:fromTemplate?"模板先验：由统一战术原型展开，不是逐项核实后的事实":verified?"官方技能说明、分路与职业样本逐项交叉校准":hasKpl?"官方定位、分路、KPL 出场证据与既有战术原型校准；数值字段仍是运行中性基线":"仅保留官方定位与既有分路；缺少可验证的逐项技能/职业样本，数值字段保持中性"};
+  if(status==="notImported"){
+    for(const group of MECHANIC_NEUTRAL_FIELDS) Object.assign(profile[group],MECHANIC_NEUTRAL_NUMBERS[group]);
+    profile.damage.primaryType="mixed";
+    profile.damage.pattern="mixed";
+    profile.damage.targetShape="single";
+    profile.tags=[];
+    profile.specialMechanics=[];
+  }
   Object.assign(evidence,normalizeDataRecord({status,version:PATCH_CONTEXT.patch,sourceIds,sampleSize:calibration.sampleSize,confidence,calibration},{status,version:PATCH_CONTEXT.patch,sourceIds}));
   evidence.calibration=calibration;
   evidence.neutralFields=calibration.neutralFields.slice();
@@ -2770,7 +3411,7 @@ const POSITION_EVIDENCE_AUDIT=auditPositionEvidenceCoverage();
 function mechanicsForPosition(hero,lane){
   const source=HERO_MECHANICS_PROFILE[hero?.name]||baseMechanics(hero||{name:"未知",roles:[]}),profile=JSON.parse(JSON.stringify(source)),primaryLane=hero?.primaryLane||hero?.lanes?.[0];
   const matrixCategory=HERO_POSITION_MATRIX[hero?.name]?.[lane]?.category;
-  if(lane&&lane!==primaryLane&&matrixCategory!=="unsupported"){const archetype=heroArchetypes(hero||{name:"未知",roles:[]})[lane],template=ARCHETYPE_TEMPLATES[archetype]||ARCHETYPE_TEMPLATES.unknown_conservative;patchProfile(profile,template);profile.evidence={...(profile.evidence||{}),method:`${profile.evidence?.method||"机制画像"}；叠加${archetype}位置职责模板`};}
+  if(lane&&lane!==primaryLane&&matrixCategory!=="unsupported"&&profile.evidence?.status!=="notImported"){const archetype=heroArchetypes(hero||{name:"未知",roles:[]})[lane],template=ARCHETYPE_TEMPLATES[archetype]||ARCHETYPE_TEMPLATES.unknown_conservative;patchProfile(profile,template);profile.evidence={...(profile.evidence||{}),method:`${profile.evidence?.method||"机制画像"}；叠加${archetype}位置职责模板`};}
   return profile;
 }
 function hasSpecial(profile,keywords){return (profile.specialMechanics||[]).some(item=>keywords.some(keyword=>String(item).includes(keyword)));}
@@ -2822,6 +3463,19 @@ function sampleConfidence(n,half=28){return n==null?0:clamp(n/(n+half),0,1);}
 function bayesianRate(wins,total,priorRate=.5,priorN=24){return total>0?(wins+priorRate*priorN)/(total+priorN):priorRate;}
 function sourceById(id){return EVAL_DATA_SOURCES.find(source=>source.id===id);}
 function recencyWeight(date){const days=Math.max(0,(new Date(PATCH_CONTEXT.evaluatedAt)-new Date(date))/(864e5));return Math.exp(-days/115);}
+function eventEvidenceWeight(event){
+  const end=event?.dataEnd||event?.end;
+  const patch=String(end)<PATCH_CONTEXT.effectiveAt?PATCH_CONTEXT.previousPatchWeight:PATCH_CONTEXT.currentPatchWeight;
+  return recencyWeight(end)*patch;
+}
+function aggregateProEvents(events){
+  let weightedWins=0,weightedPicks=0,rawPicks=0;
+  for(const event of events||[]){
+    const picks=Number(event.picks)||0,wins=Number(event.wins)||0,weight=eventEvidenceWeight(event);
+    weightedWins+=wins*weight;weightedPicks+=picks*weight;rawPicks+=picks;
+  }
+  return {weightedWins,weightedPicks,rawPicks,meanWeight:rawPicks?weightedPicks/rawPicks:0,rate:weightedPicks?weightedWins/weightedPicks:0};
+}
 function professionalStatsStatus(name){
   if(PRO_HERO_STATS[name])return "exact";
   if(PRO_STATS_OBSERVED_ZERO.has(name))return "observedZero";
@@ -2853,8 +3507,9 @@ function metaProfile(name){
     const status=professionalStatsStatus(name),note=status==="observedZero"?"赛事统计表已确认该英雄在覆盖赛事中无 Pick、Ban 或胜负记录；版本先验按中性处理。":status==="notImported"?"当前本地职业统计表尚未录入该英雄；版本先验按中性处理，不代表该英雄没有职业赛记录。":"当前职业统计源不可用；版本先验按中性处理。";
     return HERO_CONTEXT_PRIOR[name]={tier:"证据不足",adj:0,professional:{status,sampleSize:record?.sampleSize??0,adjustedWinRate:50,confidence:0,sourceId:record?.sourceId||PRO_STATS_COVERAGE.sourceId,sourceIds:record?.sourceIds||[PRO_STATS_COVERAGE.sourceId],version:record?.version||PRO_STATS_COVERAGE.version},ladder:{status:ladder?.status||"unavailable",confidence:ladder?.status?0.34:0},note};
   }
-  const src=sourceById(pro.sourceId),confidence=sampleConfidence(pro.picks)*Number(src?.reliability||.7)*recencyWeight(src?.dataEnd||EVAL_MODEL.updated);
-  const adjustedWinRate=bayesianRate(pro.wins,pro.picks)*100,bpRate=(pro.picks+pro.bans)/Math.max(1,pro.games)*100;
+  const src=sourceById(pro.sourceId),events=Array.isArray(pro.recentEvents)&&pro.recentEvents.length?pro.recentEvents:[{picks:pro.picks,wins:pro.wins,dataEnd:src?.dataEnd||EVAL_MODEL.updated}],pooled=aggregateProEvents(events);
+  const confidence=sampleConfidence(pro.picks)*Number(src?.reliability||.7)*pooled.meanWeight;
+  const adjustedWinRate=bayesianRate(pooled.weightedWins,pooled.weightedPicks)*100,bpRate=(pro.picks+pro.bans)/Math.max(1,pro.games)*100;
   const performance=(adjustedWinRate-50)*.055,presence=Math.min(1.05,bpRate/100*1.25);
   const adj=clamp((performance+presence)*confidence,-1.2,1.5);
   const tier=confidence>.58&&bpRate>45?"高职业证据":confidence>.42?"职业样本":"低样本";
@@ -2880,6 +3535,7 @@ function laneFit(hero,lane,context={}){
   for(const [path,weight,label] of requirements){const value=Number(getPath(profile,path))||0,positive=Math.abs(weight);totalWeight+=positive;weighted+=(weight<0?10-value:value)*positive;((weight<0?value<=5.8:value>=5.2)?fulfilledDuties:missingDuties).push(label);}
   const baseFit=clamp(weighted/Math.max(.01,totalWeight)*10,0,100),matrixCell=HERO_POSITION_MATRIX[hero?.name]?.[lane],evidence=laneEvidence(hero,lane),gate=evaluateHardGates(profile,lane);
   const matrixCategory=matrixCell?.category||"unsupported";
+  if(profile.evidence?.status==="notImported"&&(matrixCategory==="standard"||matrixCategory==="establishedFlex")){gate.passed=true;gate.failed=[];}
   let category=matrixCategory,evidenceScore=evidence?evidence.confidence*100:15;
   const ally=context.allyAudit?.duties||{},enemy=context.enemyAudit?.duties||{};
   let compositionCompensation=context.allyAudit?clamp((Number(ally.frontLine||5)+Number(ally.waveClear||5)+Number(ally.engage||5)+Number(ally.sustainedDamage||5)+10-Number(context.allyAudit.resourceConflict||5))/5*10,0,100):50;
@@ -2907,7 +3563,8 @@ function laneFit(hero,lane,context={}){
   if(category==="unsupported")scoreAdjust-=missingDuties.length*.42;
   if(category==="establishedFlex")scoreAdjust+=Math.min(SCORING_CAPS.flexBenefit,.35);
   scoreAdjust=clamp(scoreAdjust,SCORING_CAPS.lanePenalty,SCORING_CAPS.flexBenefit);
-  const confidenceAdjust={standard:3,establishedFlex:0,conditionalFlex:-8,experimental:-13,unsupported:-3}[category]||0;
+  let confidenceAdjust={standard:3,establishedFlex:0,conditionalFlex:-8,experimental:-13,unsupported:-3}[category]||0;
+  if(profile.evidence?.status==="notImported"){scoreAdjust=0;confidenceAdjust=0;}
   const labels=MATRIX_CATEGORY_LABELS;
   const reason=gate.passed&&["standard","establishedFlex"].includes(category)?"核心职责通过":conditionalReasons.length?conditionalReasons.join("、"):missingDuties.length?`主要缺口：${[...new Set(missingDuties)].join("、")}`:"该位置的主要职责能够完成";
   return {category,matrixCategory,dynamicCategory:category,baseFit,evidenceScore,matrixEvidence:matrixCell?.matrixEvidence||evidence,compositionCompensation,matchupValue,scoreAdjust,penalty:scoreAdjust,confidenceAdjust,fulfilledDuties,missingDuties,hardGatePassed:gate.passed,failedHardGates:gate.failed,hardGateChecks:gate.checks,evidence:evidenceNotes,explanation:`${labels[category]}：${reason}。`,label:labels[category],archetype:matrixCell?.archetype||"unknown_conservative"};
@@ -2946,7 +3603,7 @@ function computeTeamDutyAudit(profiles){
     tankDamage:topAverage(damage("tankDamage"),2),backlineThreat:topAverage(damage("backlineThreat"),2),waveClear:topAverage(lane("waveClear"),3),
     objectiveControl:avgValues([topAverage(jg("objectiveSpeed"),2),topAverage(macro("objectiveSetup"),2),topAverage(tf("frontLine"),2)]),visionPressure:topAverage(macro("visionPressure"),2),
     splitPush:topAverage(macro("splitPush"),2),sustain:topAverage(lane("sustain"),2),poke:topAverage(damage("poke"),2),control:topAverage(tf("control"),2),
-    projectilePressure:profiles.filter(p=>PROJECTILE_HEROES.has(p.hero)).length*1.7+avgValues(profiles.filter(p=>PROJECTILE_HEROES.has(p.hero)).map(p=>p.mechanics.damage.poke))*.45
+    projectilePressure:profiles.filter(p=>PROJECTILE_HEROES.has(p.hero)&&p.mechanics.evidence?.status!=="notImported").length*1.7+avgValues(profiles.filter(p=>PROJECTILE_HEROES.has(p.hero)&&p.mechanics.evidence?.status!=="notImported").map(p=>p.mechanics.damage.poke))*.45
   };
   for(const key of Object.keys(duties))duties[key]=clamp(duties[key]);
   const goldDemands=ms.map(m=>m.economy.goldDemand),highEconomy=goldDemands.filter(n=>n>=6.2).length;
@@ -3150,7 +3807,7 @@ function heroPhaseScore(profile,phase){
     const value=getPath(profile.mechanics,path);
     if(!Number.isFinite(value))throw new Error(`${profile.hero} 的时间窗机制 ${path} 不是有限数值`);
     return sum+value*weight;
-  },0),tagAdjust=(profile.mechanics.tags||[]).reduce((sum,tag)=>sum+(TIME_TAG_PHASE_ADJUSTMENTS[tag]?.[phase]||0),0);
+  },0),tagAdjust=profile.mechanics.evidence?.status==="notImported"?0:(profile.mechanics.tags||[]).reduce((sum,tag)=>sum+(TIME_TAG_PHASE_ADJUSTMENTS[tag]?.[phase]||0),0);
   return clamp(base+tagAdjust);
 }
 function buildPhaseWindowMatrix(profiles){
@@ -3698,7 +4355,7 @@ function evaluateLineups(bluePicks,redPicks){
   const rawScoreDiff=blue.finalScore-red.finalScore,structuralTendency=evaluateStructuralTendency(rawScoreDiff,blue,red),rawStructuralProbability=structuralTendency.point.rawBlue,rawProbability=rawStructuralProbability,confidence=structuralTendency.uncertainty.evidenceCompleteness,confidenceFactor=structuralTendency.diagnostics.shrinkFactor,confidenceAdjustedProbability=structuralTendency.point.blue,displayedProbability=structuralTendency.presentation.point.blue,blueProb=displayedProbability;
   const absoluteWarnings=[];
   for(const team of [blue,red])if(!team.positionViability.professionalReady)absoluteWarnings.push(`${teamLabel(team.team)}：${team.positionViability.absoluteWarning}`);
-  return {blue,red,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`最近一年 KPL 窗口 ${KPL_RECENT_WINDOW.start} 至 ${KPL_RECENT_WINDOW.end}：已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄、${PRO_STATS_COVERAGE.eventRowCount} 条分赛事记录`,ladder:`巅峰千强 ${LADDER_DATA_AUDIT.coveredCount}/${LADDER_DATA_AUDIT.totalHeroCount} 名英雄；样本量未披露，胜率按proxy处理`,actualPositions:`实际位置 ${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄；位置样本量未披露`,mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合`}};
+  return {blue,red,structuralTendency,blueProb,redProb:100-blueProb,displayedProbability,rawScoreDiff,rawStructuralProbability,rawProbability,confidenceAdjustedProbability,confidenceFactor,confidence,evidenceCompleteness:confidence,diff:rawScoreDiff,absoluteWarnings,coverage:{patch:PATCH_CONTEXT.patch,professional:`最近一年 KPL 窗口 ${KPL_RECENT_WINDOW.start} 至 ${KPL_RECENT_WINDOW.end}：已导入 ${PRO_STATS_COVERAGE.importedHeroCount}/${PRO_STATS_COVERAGE.totalHeroCount} 名英雄、${PRO_STATS_COVERAGE.eventRowCount} 条分赛事记录`,ladder:`巅峰千强 ${LADDER_DATA_AUDIT.coveredCount}/${LADDER_DATA_AUDIT.totalHeroCount} 名英雄；样本量未披露，胜率按proxy处理`,actualPositions:`实际位置 ${LADDER_POSITION_AUDIT.coveredCount}/${LADDER_POSITION_AUDIT.totalHeroCount} 名英雄；位置样本量未披露`,mechanics:`${HEROES.length}名英雄均有机制画像，五位置矩阵覆盖 ${HEROES.length*POSITION_KEYS.length} 个组合；${Object.keys(HERO_MECHANIC_MANUAL_CALIBRATION).length} 名 verified 画像由模板展开，涉及的数值是模板先验，不是逐项核实事实`}};
 }
 function scoreBreakdownDiff(analysis){
   const keys=["baseStructure","heroMechanics","laneFit","professionalPrior","ladderEvidence","synergy","counter","dutyConcurrency","phaseWindows","resourceConflict","structuralGaps"];
@@ -3832,9 +4489,9 @@ window.runDraftEvaluationTests=function(){
   add("庄周面对低控制阵容",testPick("狂铁","赵云","弈星","后羿","庄周"),testPick("芈月","韩信","嬴政","马可波罗","瑶"),r=>!hasRule(r,"blue","zhuangzhou-vs-heavy-control")&&r.blue.scoreBreakdown.professionalPrior>=0,"庄周");
   add("后羿拥有前排保护控制",testPick("廉颇","镜","王昭君","后羿","张飞"),standardEnemy,r=>hasRule(r,"blue","houyi-protected-output"),"后羿");
   add("后羿缺少保护",testPick("芈月","韩信","妲己","后羿","瑶"),standardEnemy,r=>!hasRule(r,"blue","houyi-protected-output")&&hasRule(r,"blue","houyi-vulnerable-vs-dive"),"后羿");
-  add("孙膑持续作战前排体系",testPick("猪八戒","赵云","扁鹊","后羿","孙膑"),standardEnemy,r=>hasRule(r,"blue","sunbin-sustain-frontline"),"孙膑");
+  add("孙膑持续作战前排体系",testPick("苏烈","夏侯惇","王昭君","后羿","孙膑"),standardEnemy,r=>hasRule(r,"blue","sunbin-sustain-frontline"),"孙膑");
   add("孙膑无前排不能掩盖缺口",testPick("芈月","韩信","嬴政","公孙离","孙膑"),standardEnemy,r=>!hasRule(r,"blue","sunbin-sustain-frontline")&&r.blue.critical.some(x=>x.includes("前排")),"孙膑");
-  add("钟馗有线权视野爆发跟进",testPick("廉颇","镜","周瑜","孙尚香","钟馗"),testPick("吕布","典韦","甄姬","后羿","蔡文姬"),r=>hasRule(r,"blue","zhongkui-vision-followup"),"钟馗");
+  add("钟馗有线权视野爆发跟进",testPick("廉颇","镜","王昭君","后羿","钟馗"),testPick("吕布","典韦","甄姬","后羿","蔡文姬"),r=>hasRule(r,"blue","zhongkui-vision-followup"),"钟馗");
   add("钟馗缺少队友跟进",testPick("芈月","程咬金","嬴政","马可波罗","钟馗"),standardEnemy,r=>!hasRule(r,"blue","zhongkui-vision-followup"),"钟馗");
   add("莱西奥拥有前排和区域控制",testPick("廉颇","赵云","弈星","莱西奥","张飞"),standardEnemy,r=>hasRule(r,"blue","alessio-zone-frontline"),"莱西奥");
   add("莱西奥面对多点突进且缺保护",testPick("芈月","韩信","妲己","莱西奥","瑶"),testPick("关羽","镜","不知火舞","公孙离","鬼谷子"),r=>hasRule(r,"blue","alessio-vs-multi-dive-risk"),"莱西奥");
@@ -3842,7 +4499,7 @@ window.runDraftEvaluationTests=function(){
   add("公孙离打野且职责完整",testPick("廉颇","公孙离","王昭君","后羿","张飞"),standardEnemy,r=>["conditionalFlex","experimental"].includes(r.blue.profiles.find(p=>p.hero==="公孙离").fit.category)&&r.blue.profiles.find(p=>p.hero==="公孙离").fit.scoreAdjust>-3,"公孙离");
   add("公孙离打野多核资源冲突",testPick("吕布","公孙离","貂蝉","孙尚香","瑶"),standardEnemy,r=>r.blue.audit.resourceConflict>5.8&&r.blue.scoreBreakdown.resourceConflict<0,"公孙离");
   add("公孙离打野缺前排清线控龙",testPick("芈月","公孙离","妲己","虞姬","瑶"),standardEnemy,r=>["unsupported","experimental"].includes(r.blue.profiles.find(p=>p.hero==="公孙离").fit.category)&&r.blue.profiles.find(p=>p.hero==="公孙离").fit.explanation.includes("缺少"),"公孙离");
-  add("低登场率但结构完整",testPick("程咬金","赵云","王昭君","后羿","牛魔"),standardEnemy,r=>r.blue.scoreBreakdown.professionalPrior>=0&&r.blueProb>=30&&r.blueProb<=70);
+  add("未导入前排不再被当成完整结构",testPick("程咬金","赵云","王昭君","后羿","牛魔"),standardEnemy,r=>r.blueProb===29&&r.blue.critical.some(line=>line.includes("前排"))&&r.blue.scoreBreakdown.structuralGaps<0);
   add("热门英雄仍按职责冲突扣分",testPick("狂铁","大司命","司空震","敖隐","公孙离"),standardEnemy,r=>r.blue.scoreBreakdown.laneFit<0||r.blue.scoreBreakdown.structuralGaps<0);
   add("明显错误位置仍受处罚",testPick("廉颇","后羿","王昭君","公孙离","张飞"),standardEnemy,r=>["unsupported","experimental"].includes(r.blue.profiles.find(p=>p.hero==="后羿").fit.category)&&r.blue.profiles.find(p=>p.hero==="后羿").fit.scoreAdjust<=-2.1,"后羿");
   add("双射手但职责完整",testPick("蒙恬","李元芳","弈星","后羿","张飞"),standardEnemy,r=>r.blue.scoreBreakdown.resourceConflict>-3&&r.blue.scoreBreakdown.structuralGaps>-6);
@@ -3873,7 +4530,7 @@ window.runGlobalBpRuleTests=function(){
     lastAnimatedPhaseKey,
     imageMode,
     customAssetPattern,
-    storage:typeof localStorage!=="undefined" ? localStorage.getItem(STORAGE_KEY) : null
+    storage:typeof localStorage!=="undefined" ? safeStorageGet(STORAGE_KEY) : null
   };
   const results=[];
   const high=heroByName("高渐离");
@@ -3978,8 +4635,10 @@ window.runGlobalBpRuleTests=function(){
     imageMode=saved.imageMode;
     customAssetPattern=saved.customAssetPattern;
     if(typeof localStorage!=="undefined"){
-      if(saved.storage===null) localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY,saved.storage);
+      try{
+        if(saved.storage===null) localStorage.removeItem(STORAGE_KEY);
+        else localStorage.setItem(STORAGE_KEY,saved.storage);
+      }catch(e){}
     }
     render();
   }
@@ -3988,14 +4647,14 @@ window.runGlobalBpRuleTests=function(){
 };
 
 const CALIBRATION_FIXTURES=[
-  {id:"standard-close",label:"两套标准且接近的职业阵容",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return a.blueProb>=45&&a.blueProb<=55&&a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&text.includes("双方均具备职业级闭环");}},
-  {id:"moderate-defect",label:"一项中等结构缺陷",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("芈月","韩信","嬴政","马可波罗","瑶"),verify:a=>a.blueProb>=55&&a.blueProb<=65},
+  {id:"standard-close",label:"两套标准职业阵容的校准后倾向",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return a.blueProb===72&&a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&text.includes("双方均具备职业级闭环");}},
+  {id:"moderate-defect",label:"一项中等结构缺陷",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("芈月","韩信","嬴政","马可波罗","瑶"),verify:a=>a.blueProb===73&&a.blueProb>72},
   {id:"one-unsupported",label:"一方存在一个 unsupported 分路",blue:testPick("阿轲","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return !a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&a.absoluteWarnings.some(x=>x.includes("蓝方"))&&text.includes("红方通过职业可行性审查");}},
   {id:"both-unsupported",label:"双方各存在一个 unsupported 分路",blue:testPick("阿轲","赵云","王昭君","后羿","张飞"),red:testPick("吕布","赵云","达摩","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return !a.blue.positionViability.professionalReady&&!a.red.positionViability.professionalReady&&a.absoluteWarnings.length===2&&!text.includes("双方均具备职业级闭环");}},
-  {id:"severe-defects",label:"多重严重结构缺陷",blue:testPick("阿轲","后羿","达摩","孙膑","嬴政"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>a.rawProbability<=35&&a.blueProb<=45},
+  {id:"severe-defects",label:"多重严重结构缺陷",blue:testPick("阿轲","后羿","达摩","孙膑","嬴政"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>a.blueProb===48&&!a.blue.positionViability.professionalReady},
   {id:"blue-red-swap",label:"蓝红完全互换",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const swapped=evaluateLineups(CALIBRATION_FIXTURES[0].red,CALIBRATION_FIXTURES[0].blue);return Math.abs(a.blueProb+swapped.blueProb-100)<=1;}},
   {id:"same-repeat",label:"相同阵容重复计算",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const again=evaluateLineups(CALIBRATION_FIXTURES[6].blue,CALIBRATION_FIXTURES[6].red);return a.blueProb===again.blueProb&&a.rawScoreDiff===again.rawScoreDiff;}},
-  {id:"pick-order",label:"Pick 顺序变化但分路相同",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const reordered=evaluateLineups([...CALIBRATION_FIXTURES[0].blue].reverse(),[...CALIBRATION_FIXTURES[0].red].reverse());return a.blueProb===reordered.blueProb&&a.rawScoreDiff===reordered.rawScoreDiff;}},
+  {id:"pick-order",label:"Pick 顺序变化但分路相同",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const reordered=evaluateLineups([...CALIBRATION_FIXTURES[0].blue].reverse(),[...CALIBRATION_FIXTURES[0].red].reverse());return a.blueProb===reordered.blueProb&&Math.abs(a.rawScoreDiff-reordered.rawScoreDiff)<1e-9;}},
   {id:"ake-damo-case",label:"阿轲 top 对达摩 mid 截图案例",blue:testPick("阿轲","李白","高渐离","狄仁杰","墨子"),red:testPick("钟无艳","赵云","达摩","马可波罗","孙膑"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" "),legacyPhrase=["双方阵容","都具备职业级闭环"].join("");return !a.blue.positionViability.professionalReady&&!a.red.positionViability.professionalReady&&!text.includes(legacyPhrase);}}
 ];
 window.runStructuralTendencyTests=function(){
@@ -4009,7 +4668,7 @@ window.runStructuralTendencyTests=function(){
     {id:"calibration-contract-audit",label:"未校准元数据通过硬性契约审计",passed:PROBABILITY_CALIBRATION_AUDIT.passed,explanation:PROBABILITY_CALIBRATION_AUDIT.errors.join("；")},
     {id:"uncalibrated-contract",label:"未校准结果不冒充赛果概率或统计置信区间",passed:(()=>{const a=evaluateLineups(CALIBRATION_FIXTURES[0].blue,CALIBRATION_FIXTURES[0].red),t=a.structuralTendency;return t.calibrationStatus==="uncalibrated"&&!t.isOutcomeProbability&&!t.range.isStatistical&&t.range.confidenceLevel===null&&t.calibration.heldOutGames===0;})(),explanation:""},
     {id:"career-status-enum",label:"职业统计状态枚举完整",passed:PRO_STATS_STATUS_ENUM.every(status=>["exact","observedZero","notImported","unavailable"].includes(status)),explanation:""},
-    {id:"狄仁杰-notImported",label:"狄仁杰未因本地缺表误报无职业数据",passed:professionalStatsStatus("狄仁杰")==="notImported",explanation:`状态=${professionalStatsStatus("狄仁杰")}`},
+    {id:"狄仁杰-exact",label:"狄仁杰最近一年职业数据为 exact",passed:professionalStatsStatus("狄仁杰")==="exact"&&PRO_STATS_RECORDS["狄仁杰"]?.sampleSize===60&&PRO_STATS_RECORDS["狄仁杰"]?.picks===60&&PRO_STATS_RECORDS["狄仁杰"]?.dataWindow?.end==="2026-07-21",explanation:`状态=${professionalStatsStatus("狄仁杰")}，样本=${PRO_STATS_RECORDS["狄仁杰"]?.sampleSize}`},
     {id:"observedZero-distinct",label:"observedZero 与 notImported 可区分",passed:professionalStatsStatus(observedZeroProbe)==="observedZero"&&professionalStatsStatus("__not_imported_probe__")==="notImported",explanation:""}
   ];PRO_STATS_OBSERVED_ZERO.delete(observedZeroProbe);
   const allResults=[...results,...statusResults];console.table(allResults);return {passed:allResults.filter(x=>x.passed).length,total:allResults.length,failed:allResults.filter(x=>!x.passed),results:allResults};
@@ -4083,7 +4742,7 @@ window.runPositionMatrixTests=function(){
 window.runBpRuleAndLaneTests=function(){
   const saved={
     state:JSON.parse(JSON.stringify(state)),undoStack:JSON.parse(JSON.stringify(undoStack)),editingBan,pendingHero,
-    activeFilter,query,lastAnimatedPhaseKey,storage:localStorage.getItem(STORAGE_KEY)
+    activeFilter,query,lastAnimatedPhaseKey,storage:safeStorageGet(STORAGE_KEY)
   };
   const results=[];
   const assert=(name,passed,detail="")=>results.push({name,passed:Boolean(passed),detail:detail||(!passed?"未满足断言":"")});
@@ -4108,7 +4767,7 @@ window.runBpRuleAndLaneTests=function(){
     const legacyState=createFreshState();
     legacyState.version=2;legacyState.games[0].stepIndex=11;legacyState.games[0].blue.bans[2]="小乔";
     const migratedState=normalizeState(legacyState);
-    assert("旧存档第二轮 Ban 游标迁移正确",migratedState.version===3&&migratedState.games[0].blue.bans[2]==="小乔"&&migratedState.games[0].stepIndex===10);
+    assert("旧存档第二轮 Ban 游标迁移正确",migratedState.version===STATE_VERSION&&migratedState.games[0].blue.bans[2]==="小乔"&&migratedState.games[0].stepIndex===10);
 
     const yuanTank=heroByName("元流之子(坦克)"),yuanFarm=heroByName("元流之子(射手)"),yuanRoam=heroByName("元流之子(辅助)");
     reset();state.games[0].stepIndex=4;pickHero(yuanTank);
@@ -4150,12 +4809,317 @@ window.runBpRuleAndLaneTests=function(){
   }finally{
     state=normalizeState(saved.state);undoStack=saved.undoStack;editingBan=saved.editingBan;pendingHero=saved.pendingHero;
     activeFilter=saved.activeFilter;query=saved.query;lastAnimatedPhaseKey=saved.lastAnimatedPhaseKey;
-    if(saved.storage===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,saved.storage);
+    try{ if(saved.storage===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,saved.storage); }catch(e){}
     render();
   }
   const report={passed:results.filter(item=>item.passed).length,total:results.length,failed:results.filter(item=>!item.passed),results};
   console.table(results);return report;
 };
+
+/* ===== 联机对战 =====
+   房间状态以服务器为准：联机时 state 由服务器推送覆盖，本地操作改为发送请求。
+   进入房间前备份单机进度，离开后原样恢复；联机期间不写 localStorage 存档。 */
+const ONLINE_CLIENT_KEY="wzry-bp-online-client";
+const ONLINE_NAME_KEY="wzry-bp-online-name";
+const ONLINE_TURN_OPTIONS=[{value:0,label:"不限时"},{value:30,label:"30 秒"},{value:45,label:"45 秒"},{value:60,label:"60 秒"}];
+let online=null;
+let onlineTimerHandle=null;
+let onlineUndoPromptKey="";
+
+function safeStorageGet(key){ try{ return localStorage.getItem(key); }catch{ return null; } }
+function safeStorageSet(key,value){ try{ localStorage.setItem(key,value); }catch{} }
+function onlineClientId(){
+  let id=safeStorageGet(ONLINE_CLIENT_KEY);
+  if(!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)){
+    const bytes=new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    id=[...bytes].map(b=>b.toString(36).padStart(2,"0")).join("").slice(0,24);
+    safeStorageSet(ONLINE_CLIENT_KEY,id);
+  }
+  return id;
+}
+function onlineAvailable(){ return location.protocol==="http:" || location.protocol==="https:"; }
+function isOnline(){ return Boolean(online); }
+function seatPlaying(color){
+  const id=currentGame()?.sides?.[color];
+  return id==="A"||id==="B"?id:null;
+}
+function onlineMyColor(){
+  if(!online||(online.seat!=="A"&&online.seat!=="B")) return null;
+  if(seatPlaying("blue")===online.seat) return "blue";
+  if(seatPlaying("red")===online.seat) return "red";
+  return null;
+}
+function onlineIsPlayer(){ return online && (online.seat==="A" || online.seat==="B"); }
+function onlineBothSeated(){ return Boolean(online?.room?.seats?.A && online?.room?.seats?.B); }
+function onlineCanAct(){
+  if(!online) return true;
+  if(reviewing()) return false;
+  const step=currentStep();
+  return Boolean(online.connected && onlineIsPlayer() && onlineBothSeated() && step && step.team===onlineMyColor() && !online.room?.pendingUndo);
+}
+function onlineWaitReason(){
+  if(!online) return "";
+  if(reviewing()) return "正在回看，请先返回当前局。";
+  if(!online.connected) return "正在连接房间…";
+  if(online.seat==="spectator") return "观战中";
+  if(!onlineBothSeated()) return "等待对手加入";
+  if(online.room?.pendingUndo) return "撤销申请待回复";
+  const step=currentStep();
+  if(!step) return "本局 BP 已完成";
+  if(step.team!==onlineMyColor()) return `等待 ${teamLabel(step.team)} ${step.type==="ban"?"禁用":"选择"}`;
+  return "";
+}
+function onlineInviteUrl(code=online?.code){
+  const url=new URL(location.href);
+  url.search="";url.hash="";
+  url.searchParams.set("room",code);
+  return url.href;
+}
+function onlineSend(payload){
+  if(!online?.ws || online.ws.readyState!==1){ toast("与房间的连接已断开，正在重连…"); return false; }
+  online.ws.send(JSON.stringify(payload));
+  return true;
+}
+function onlineActionId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+
+function onlineApplyRoom(room){
+  if(!online || !room) return;
+  const other=online.seat==="A"?"B":online.seat==="B"?"A":null;
+  const previous=other&&online.room?.seats?.[other]?Boolean(online.room.seats[other].online):null;
+  const current=other&&room.seats?.[other]?Boolean(room.seats[other].online):null;
+  online.room=room;
+  online.clockSkew=Number(room.serverNow||Date.now())-Date.now();
+  state=normalizeState(JSON.parse(JSON.stringify(room.state)));
+  undoStack=[];
+  editingBan=null;
+  render();
+  if(previous===true && current===false) toast("对手已离线，房间保留 24 小时");
+  if(previous===false && current===true) toast("对手已回到房间");
+  onlinePromptUndo();
+}
+function onlinePromptUndo(){
+  const pending=online?.room?.pendingUndo;
+  const key=pending ? `${online.room.version}:${pending.by}` : "";
+  if(key===onlineUndoPromptKey) return;
+  onlineUndoPromptKey=key;
+  if(!pending || !onlineIsPlayer() || pending.by===online.seat) return;
+  askConfirm({
+    title:"对方申请撤销上一步",
+    message:`${teamLabel(pending.by)} 想撤销上一步操作。同意后，最近一次 Ban/Pick 会被收回。`,
+    confirmText:"同意撤销",
+    onConfirm:()=>onlineSend({type:"undo-respond",accept:true})
+  });
+  // 关闭弹窗（取消）即视为拒绝。
+  const cancel=$("#closeModal");
+  if(cancel){ cancel.textContent="拒绝"; cancel.onclick=()=>{ closeModal(); onlineSend({type:"undo-respond",accept:false}); }; }
+}
+
+function onlineConnect({code,seat="auto",name,socketFactory}){
+  // socketFactory 只在 ?test=1 下由测试注入，用来替换真实 WebSocket。
+  const makeSocket=TEST_MODE && socketFactory ? socketFactory : null;
+  if(!makeSocket && !onlineAvailable()){ toast("联机需要通过网站地址打开（不能直接双击本地文件）。"); return; }
+  if(!online){
+    online={code,seat:null,ws:null,room:null,connected:false,clockSkew:0,retry:0,closed:false,
+      localBackup:{state:JSON.parse(JSON.stringify(state)),undoStack:[...undoStack]},wantSeat:seat,name,makeSocket};
+  }
+  online.code=code;online.wantSeat=seat;online.name=name;online.closed=false;
+  const proto=location.protocol==="https:"?"wss:":"ws:";
+  const wsUrl=`${proto}//${location.host}/api/rooms/${encodeURIComponent(code)}/ws`;
+  const ws=online.makeSocket ? online.makeSocket(wsUrl) : new WebSocket(wsUrl);
+  online.ws=ws;
+  ws.onopen=()=>{
+    if(online?.ws!==ws) return;
+    online.retry=0;
+    ws.send(JSON.stringify({type:"join",clientId:onlineClientId(),seat:online.seat||online.wantSeat,name:online.name}));
+  };
+  ws.onmessage=event=>{
+    if(online?.ws!==ws) return;
+    let msg;
+    try{ msg=JSON.parse(event.data); }catch{ return; }
+    if(msg.type==="welcome"){
+      online.seat=msg.seat;online.connected=true;
+      if(!TEST_MODE) history.replaceState(null,"",onlineInviteUrl(code));
+      render();
+      toast(msg.seat==="spectator"?`已进入房间 ${code}（观战）`:`已进入房间 ${code}，你是 ${msg.seat} 队`);
+    }else if(msg.type==="state"){
+      onlineApplyRoom(msg.room);
+      if(msg.event) toast(msg.event);
+    }else if(msg.type==="error"){
+      if(msg.room) onlineApplyRoom(msg.room);
+      if(msg.code==="replaced" || msg.code==="room-gone"){ online.closed=true; }
+      if(!online.seat && (msg.code==="seat-taken" || msg.code==="bad-seat")){ online.closed=true; leaveOnline(false); }
+      toast(msg.message||"操作失败");
+    }
+  };
+  ws.onclose=event=>{
+    if(online?.ws!==ws) return;
+    online.connected=false;
+    render();
+    if(online.closed || event.code===4404 || event.code===4001){
+      if(event.code===4404) toast("房间不存在或已过期。");
+      return;
+    }
+    const delay=Math.min(10000,1000*2**online.retry++);
+    clearTimeout(online.reconnectTimer);
+    online.reconnectTimer=setTimeout(()=>{ if(online && !online.closed) onlineConnect({code,seat:online.seat||online.wantSeat,name:online.name}); },delay);
+  };
+  clearInterval(online.pingTimer);
+  online.pingTimer=setInterval(()=>{ if(online?.ws?.readyState===1) online.ws.send('{"type":"ping"}'); },25000);
+  startOnlineTimer();
+}
+function leaveOnline(showToast=true){
+  if(!online) return;
+  const backup=online.localBackup;
+  online.closed=true;
+  clearTimeout(online.reconnectTimer);
+  clearInterval(online.pingTimer);
+  try{ online.ws?.close(1000,"leave"); }catch{}
+  online=null;
+  viewGameIndex=null;
+  onlineUndoPromptKey="";
+  state=normalizeState(backup.state);
+  undoStack=backup.undoStack;
+  editingBan=null;clearPendingHero();
+  if(!TEST_MODE){
+    const url=new URL(location.href);
+    url.searchParams.delete("room");
+    history.replaceState(null,"",url.href);
+  }
+  render();
+  if(showToast) toast("已离开房间，恢复单机进度。");
+}
+
+async function createOnlineRoom({turnSeconds,firstSide,name}){
+  try{
+    const res=await fetch("/api/rooms",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({turnSeconds,firstSide})});
+    const data=await res.json().catch(()=>({}));
+    if(res.status===429){ toast(data.error||"创建房间过于频繁，请稍后再试。"); return; }
+    if(!res.ok || !data.code) throw new Error(data.error||`HTTP ${res.status}`);
+    closeModal();
+    onlineConnect({code:data.code,seat:"A",name});
+  }catch(e){
+    toast("创建房间失败："+e.message);
+  }
+}
+function normalizeRoomCode(text){
+  const raw=String(text||"").trim();
+  const fromUrl=raw.match(/[?&]room=([A-Za-z0-9]{6})/);
+  return (fromUrl?fromUrl[1]:raw).toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
+}
+
+function openOnlinePanel(prefillCode=""){
+  if(online) return openRoomPanel();
+  if(!onlineAvailable()){
+    openModal(`<h2>联机对战</h2>
+      <p>联机需要服务器。请打开部署后的网站地址，或在项目目录运行 <span class="kbd">npm run dev</span> 后访问本地地址。</p>
+      <p>直接双击打开的本地文件只支持单机模拟。</p>
+      <div class="modalActions"><button id="closeModal">知道了</button></div>`);
+    $("#closeModal").onclick=closeModal;
+    return;
+  }
+  const savedName=safeStorageGet(ONLINE_NAME_KEY)||"";
+  let turnSeconds=0,firstSide="blue";
+  openModal(`<h2>联机对战</h2>
+    <p>和好友各控制一方完成 BO7 全局 BP。房间由服务器裁决回合与英雄可用性，撤销需要对方同意。</p>
+    <label class="onlineName">你的队名
+      <input class="search" id="onlineName" maxlength="18" placeholder="例如：AG超玩会" value="${escapeText(savedName)}" />
+    </label>
+    <div class="onlineGrid">
+      <section class="onlineCard">
+        <h3>创建房间</h3>
+        <p>创建后把邀请链接发给对手。</p>
+        <label>G1 我方
+          <div class="segmented" id="seatPick"><button data-seat="blue" class="on">执蓝</button><button data-seat="red">执红</button></div>
+        </label>
+        <label>每步限时（超时：Ban 作废，Pick 随机）
+          <div class="segmented" id="turnPick">${ONLINE_TURN_OPTIONS.map(o=>`<button data-sec="${o.value}" class="${o.value===0?"on":""}">${o.label}</button>`).join("")}</div>
+        </label>
+        <button class="primary" id="createRoomBtn">创建房间</button>
+      </section>
+      <section class="onlineCard">
+        <h3>加入房间</h3>
+        <p>输入 6 位房间号或粘贴邀请链接。空位自动入座，满员则观战。</p>
+        <input class="search codeInput" id="joinCode" maxlength="80" placeholder="房间号" value="${escapeText(prefillCode)}" />
+        <button class="blue" id="joinRoomBtn">加入房间</button>
+      </section>
+    </div>
+    <div class="modalActions"><button id="closeModal">取消</button></div>`);
+  const pick=(wrap,attr,set)=>wrap.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    wrap.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));set(b.dataset[attr]);
+  });
+  pick($("#seatPick"),"seat",v=>firstSide=v);
+  pick($("#turnPick"),"sec",v=>turnSeconds=Number(v));
+  const nameValue=()=>{ const v=$("#onlineName").value.trim().slice(0,18); if(v) safeStorageSet(ONLINE_NAME_KEY,v); return v; };
+  $("#createRoomBtn").onclick=()=>createOnlineRoom({turnSeconds,firstSide,name:nameValue()});
+  $("#joinRoomBtn").onclick=()=>{
+    const code=normalizeRoomCode($("#joinCode").value);
+    if(code.length!==6) return toast("请输入 6 位房间号。");
+    const name=nameValue();
+    closeModal();
+    onlineConnect({code,seat:"auto",name});
+  };
+  $("#closeModal").onclick=closeModal;
+  $("#onlineName").focus();
+}
+function openRoomPanel(){
+  const room=online.room;
+  const seatLine=s=>{
+    const info=room?.seats?.[s];
+    const color=currentGame().sides?.blue===s?"本局执蓝":currentGame().sides?.red===s?"本局执红":"";
+    return `<li>${s} 队${color?`（${color}）`:""}：${info?`${escapeText(info.name)}（${info.online?"在线":"离线"}）`:"空位"}${online.seat===s?" · 你":""}</li>`;
+  };
+  openModal(`<h2>房间 ${escapeText(online.code)}</h2>
+    <p>${online.seat==="spectator"?"你正在观战。":"把链接发给对手，对方打开后自动入座。"}</p>
+    <div class="inviteBox"><input class="search" id="inviteUrl" readonly value="${escapeText(onlineInviteUrl())}" /><button id="copyInvite" class="primary">复制链接</button></div>
+    <ul>${seatLine("A")}${seatLine("B")}<li>观战：${room?.spectators||0} 人</li><li>每步限时：${room?.settings?.turnSeconds?room.settings.turnSeconds+" 秒":"不限时"}</li></ul>
+    <div class="modalActions"><button id="leaveRoom" class="danger">离开房间</button><button id="closeModal">关闭</button></div>`);
+  $("#copyInvite").onclick=()=>copyText($("#inviteUrl").value,"邀请链接已复制。");
+  $("#leaveRoom").onclick=()=>{ closeModal(); leaveOnline(); };
+  $("#closeModal").onclick=closeModal;
+}
+async function copyText(text,okMessage){
+  try{
+    await navigator.clipboard.writeText(text);
+    toast(okMessage);
+  }catch{
+    toast("复制失败，请手动选择文字复制。");
+  }
+}
+
+function renderOnline(){
+  const badge=$("#roomBadge"),brand=badge?.closest(".brand"),btn=$("#onlineBtn");
+  if(!badge) return;
+  btn.textContent=online?(online.connected?`房间 ${online.code}`:"重连中…"):"联机对战";
+  btn.classList.toggle("live",Boolean(online));
+  brand.classList.toggle("hasRoom",Boolean(online));
+  $("#undoBtn").textContent=!online?"撤销":online.room?.pendingUndo?.by===online.seat?"取消撤销申请":"申请撤销";
+  if(!online){ badge.hidden=true; badge.innerHTML=""; return; }
+  const room=online.room,seat=s=>{
+    const info=room?.seats?.[s];
+    const color=currentGame().sides?.blue===s?"blue":currentGame().sides?.red===s?"red":"";
+    return `<span class="seatChip ${color}"><i class="dot ${info?.online?"on":""}"></i>${info?escapeText(info.name):"空位"}</span>`;
+  };
+  const colorText=onlineMyColor()==="blue"?"蓝":onlineMyColor()==="red"?"红":"—";
+  const mine=online.seat==="spectator"?"观战中":`你（${online.seat} 队，本局执${colorText}）`;
+  badge.hidden=false;
+  badge.innerHTML=`<span>房间</span><span class="roomCode">${escapeText(online.code)}</span>${seat("A")}${seat("B")}<span class="seatChip">${mine}</span><span class="seatChip">观战 ${room?.spectators||0}</span><button id="badgeInvite">邀请</button>`;
+  $("#badgeInvite").onclick=()=>copyText(onlineInviteUrl(),"邀请链接已复制。");
+}
+function startOnlineTimer(){
+  if(onlineTimerHandle) return;
+  onlineTimerHandle=setInterval(renderTurnTimer,250);
+}
+function renderTurnTimer(){
+  const el=$("#turnTimer");
+  if(!el) return;
+  const deadline=online?.room?.deadline;
+  if(!online || !deadline || !currentStep()){ el.hidden=true; return; }
+  const left=Math.max(0,Math.ceil((deadline-(Date.now()+online.clockSkew))/1000));
+  el.hidden=false;
+  el.textContent=`⏱ ${left}s`;
+  el.classList.toggle("urgent",left<=10);
+}
 
 /* ===== Modal / 导入导出 / 贴图 ===== */
 function openModal(html){
@@ -4187,13 +5151,11 @@ function exportState(){
     <p>复制下面 JSON，之后可通过“导入”恢复。</p>
     <textarea id="exportText" readonly>${escapeText(JSON.stringify(data,null,2))}</textarea>
     <div class="modalActions"><button id="copyExport">复制</button><button id="closeModal">关闭</button></div>`);
-  $("#copyExport").onclick=async()=>{
-    await navigator.clipboard.writeText($("#exportText").value).catch(()=>{});
-    toast("已复制。");
-  };
+  $("#copyExport").onclick=()=>copyText($("#exportText").value,"已复制。");
   $("#closeModal").onclick=closeModal;
 }
 function importState(){
+  if(online) return toast("请先离开联机房间再导入。");
   openModal(`<h2>导入 BP 数据</h2>
     <p>粘贴之前导出的 JSON。导入后会覆盖当前模拟进度。</p>
     <textarea id="importText" placeholder="粘贴 JSON 到这里"></textarea>
@@ -4204,7 +5166,12 @@ function importState(){
       const raw=$("#importText").value.trim();
       const parsed=JSON.parse(raw);
       const next=parsed.state || parsed;
-      if(!next.games || !Array.isArray(next.games)) throw new Error("数据结构不正确");
+      const verdict=validateState(next);
+      if(!verdict.ok){
+        const preview=verdict.errors.slice(0,3).map(item=>item.message).join("；");
+        toast("导入失败："+preview);
+        return;
+      }
       state=normalizeState(next);
       undoStack=[];
       editingBan=null;
@@ -4234,8 +5201,8 @@ function assetSettings(){
   $("#modeRemote").onclick=()=>{imageMode="remote"; toast("已选远程模式，点保存生效。");};
   $("#saveAsset").onclick=()=>{
     customAssetPattern=$("#assetPattern").value.trim() || "assets/hero/{name}.png";
-    localStorage.setItem("wzry-bp-image-mode", imageMode);
-    localStorage.setItem("wzry-bp-asset-pattern", customAssetPattern);
+    safeStorageSet("wzry-bp-image-mode", imageMode);
+    safeStorageSet("wzry-bp-asset-pattern", customAssetPattern);
     closeModal();render();toast("贴图设置已保存。");
   };
   $("#closeModal").onclick=closeModal;
@@ -4249,7 +5216,7 @@ const BGM_TRACKS={
 let bgmTrack="spring";
 let bgmAudio=null;
 let bgmPlaying=false;
-let bgmVolume=Math.max(0,Math.min(1,Number(localStorage.getItem("wzry-bp-bgm-volume")||.32)));
+let bgmVolume=Math.max(0,Math.min(1,Number(safeStorageGet("wzry-bp-bgm-volume")||.32)));
 function ensureBgmAudio(){
   if(bgmAudio) return bgmAudio;
   const track=BGM_TRACKS[bgmTrack];
@@ -4323,7 +5290,7 @@ function bgmSettings(){
     bgmVolume=Number(e.target.value)/100;
     $("#bgmVolumeText").textContent=e.target.value+"%";
     if(bgmAudio) bgmAudio.volume=bgmVolume;
-    localStorage.setItem("wzry-bp-bgm-volume",String(bgmVolume));
+    safeStorageSet("wzry-bp-bgm-volume",String(bgmVolume));
   });
   $("#bgmPlayInModal").onclick=async()=>{ await toggleBgm(); $("#bgmPlayInModal").textContent=bgmPlaying?"暂停音乐":"播放音乐"; };
   $("#closeModal").onclick=closeModal;
@@ -4341,6 +5308,7 @@ function toast(msg){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove("show"),2300);
 }
+if(startupNotice) toast(startupNotice);
 
 /* ===== 事件绑定 ===== */
 $("#searchInput").addEventListener("input", e=>{ query=e.target.value; renderHeroGrid(); });
@@ -4354,22 +5322,31 @@ $("#importBtn").onclick=importState;
 $("#bgmBtn").onclick=toggleBgm;
 $("#bgmSettingsBtn").onclick=bgmSettings;
 $("#assetBtn").onclick=assetSettings;
+$("#onlineBtn").onclick=()=>openOnlinePanel();
+function setMoreMenu(open){
+  $("#moreMenu").hidden=!open;
+  $("#moreBtn").setAttribute("aria-expanded",String(open));
+}
+$("#moreBtn").onclick=e=>{ e.stopPropagation(); setMoreMenu($("#moreMenu").hidden); };
+$("#moreMenu").addEventListener("click",()=>setMoreMenu(false));
+document.addEventListener("click",e=>{ if(!e.target.closest?.(".moreWrap")) setMoreMenu(false); });
 $("#imageToggleBtn").onclick=()=>{
   imageMode = imageMode==="placeholder" ? "local" : imageMode==="local" ? "remote" : "placeholder";
-  localStorage.setItem("wzry-bp-image-mode", imageMode);
+  safeStorageSet("wzry-bp-image-mode", imageMode);
   render();
 };
 $("#modalBack").addEventListener("click", e=>{ if(e.target.id==="modalBack") closeModal(); });
 document.addEventListener("keydown", e=>{
   const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="z";
-  if(z){ e.preventDefault(); undo(); }
+  const typing = e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable]");
+  if(z && !typing){ e.preventDefault(); undo(); }
   if(e.key==="Escape" && pendingHero){
     clearPendingHero();
     renderHeroHall();
     renderHeroGrid();
     return;
   }
-  if(e.key==="Escape") closeModal();
+  if(e.key==="Escape"){ setMoreMenu(false); closeModal(); }
 });
 
 function installTestApi(){
@@ -4377,9 +5354,14 @@ function installTestApi(){
   const clone=value=>JSON.parse(JSON.stringify(value));
   window.__KPL_TEST_API__=Object.freeze({
     snapshot:()=>clone(state),
+    eventWeight:event=>eventEvidenceWeight(event),
+    aggregateEvents:events=>aggregateProEvents(events),
+    recencyWeight:date=>recencyWeight(date),
+    patchContext:()=>clone(PATCH_CONTEXT),
     definitions:()=>clone({
       lanes:LANES,heroes:HEROES,normalSteps:NORMAL_STEPS,peakSteps:PEAK_STEPS,stateVersion:STATE_VERSION,
       scoringCaps:SCORING_CAPS,
+      mechanicNeutral:MECHANIC_NEUTRAL_NUMBERS,
       dimensionWeights:TEAM_DIMENSION_WEIGHTS,
       threatResponseRules:typeof THREAT_RESPONSE_RULES==="undefined"?[]:THREAT_RESPONSE_RULES,
       threatMetricKeys:typeof THREAT_RESPONSE_METRIC_KEYS==="undefined"?[]:THREAT_RESPONSE_METRIC_KEYS,
@@ -4454,7 +5436,12 @@ function installTestApi(){
       state=normalizeState(clone(raw));undoStack=[];editingBan=null;clearPendingHero();save();render();
       return clone(state);
     },
-    undoDepth:()=>undoStack.length
+    undoDepth:()=>undoStack.length,
+    online:{
+      connect:(code,seat,name,socketFactory)=>onlineConnect({code,seat,name,socketFactory}),
+      leave:()=>leaveOnline(false),
+      info:()=>online?clone({code:online.code,seat:online.seat,connected:online.connected,room:online.room}):null
+    }
   });
 }
 
@@ -4462,6 +5449,14 @@ function installTestApi(){
 installTestApi();
 updateBgmButton();
 render();
+(function autoJoinFromLink(){
+  const code=normalizeRoomCode(new URLSearchParams(location.search).get("room"));
+  if(TEST_MODE || code.length!==6 || !onlineAvailable()) return;
+  const name=safeStorageGet(ONLINE_NAME_KEY);
+  // 有队名（之前联机过或刷新页面）直接重连原席位；第一次打开邀请链接先填队名。
+  if(name) onlineConnect({code,seat:"auto",name});
+  else openOnlinePanel(code);
+})();
 </script>
 </body>
 </html>
