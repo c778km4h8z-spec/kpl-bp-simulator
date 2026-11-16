@@ -28,7 +28,7 @@ test("加入：自动分配席位、重连保留席位、席位被占拒绝",()=
   const ctx=seated();
   assert.equal(ctx.blue.seat,"blue");
   assert.equal(ctx.red.seat,"red");
-  assert.equal(ctx.room.state.teams.blueName,"星辰");
+  assert.equal(ctx.room.state.teams.A.name,"星辰");
   assert.equal(handleMessage(ctx.room,{},{type:"join",clientId:C.clientId,seat:"blue"},1).error.code,"seat-taken");
   assert.equal(handleMessage(ctx.room,{},{type:"join",clientId:C.clientId,seat:"auto"},1).seat,"spectator");
   assert.equal(handleMessage(ctx.room,{},{type:"join",clientId:A.clientId,seat:"red"},1).seat,"blue","重连应回到原席位");
@@ -90,7 +90,10 @@ test("完整 BO7 联机流程与全局 BP 约束",()=>{
       });
     }
     assert.equal(handleMessage(ctx.room,ctx.blue,{type:"lane",team:"red",pickIndex:0,lane:"top"},1).error.code,"not-your-team");
-    if(game<6) assert.ok(handleMessage(ctx.room,ctx.red,{type:"next-game",version:ctx.room.version},1).changed);
+    if(game<6){
+      ctx.room.state.games[game].winner=game%2===0?"A":"B";
+      assert.ok(handleMessage(ctx.room,ctx.red,{type:"next-game",version:ctx.room.version},1).changed);
+    }
   }
   // 普通局同队不重复
   for(const team of ["blue","red"]){
@@ -121,7 +124,7 @@ test("撤销需要对方同意；拒绝、取消、自批都按规则处理",()=
   handleMessage(ctx.room,ctx.blue,{type:"undo-respond",accept:true},1);
   assert.equal(ctx.room.state.games[0].red.bans[0],null);
   assert.equal(ctx.room.state.games[0].stepIndex,1);
-  assert.equal(ctx.room.state.teams.redName,"夜雨");
+  assert.equal(ctx.room.state.teams.B.name,"夜雨");
 });
 
 test("findSeriesConflicts 只报告普通局同队跨局重复",()=>{
@@ -139,8 +142,8 @@ test("findSeriesConflicts 只报告普通局同队跨局重复",()=>{
   s.games[0].blue.bans[0]="赵云";
   s.games[1].blue.bans[0]="赵云";
   assert.deepEqual(R.findSeriesConflicts(s),[
-    {team:"blue",hero:"廉颇",games:[0,2]},
-    {team:"blue",hero:"廉颇",games:[0,4]}
+    {team:"A",hero:"廉颇",games:[0,2]},
+    {team:"A",hero:"廉颇",games:[0,4]}
   ]);
   const hole=R.createFreshState();
   hole.games[0].complete=false;

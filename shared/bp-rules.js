@@ -38,6 +38,7 @@ function createGame(i){
     stepIndex:0,
     complete:false,
     winner:null,
+    sides:{blue:"A",red:"B"},
     blue:{bans:Array(5).fill(null),picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     red:{bans:Array(5).fill(null),picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     history:[]
@@ -45,9 +46,12 @@ function createGame(i){
 }
 function createFreshState(names={}){
   return {
-    version:3,
+    version:4,
     gameIndex:0,
-    teams:{blueName:String(names.blueName||"蓝方"),redName:String(names.redName||"红方")},
+    teams:{
+      A:{name:String(names.A||names.blueName||"蓝方")},
+      B:{name:String(names.B||names.redName||"红方")}
+    },
     games:Array.from({length:GAME_COUNT},(_,i)=>createGame(i))
   };
 }
@@ -59,12 +63,27 @@ function currentStep(state){
   if(!g||g.complete) return null;
   return stepsFor(g)[g.stepIndex]||null;
 }
-function teamLabel(state,team){ return team==="blue"?state.teams.blueName:state.teams.redName; }
+function teamIdOn(game,color){ return game&&game.sides&&(game.sides[color]==="A"||game.sides[color]==="B")?game.sides[color]:(color==="blue"?"A":"B"); }
+function teamLabel(state,color){
+  const id=teamIdOn(currentGame(state),color);
+  return state.teams&&state.teams[id]?state.teams[id].name:id;
+}
 function allBans(g){ return [...g.blue.bans,...g.red.bans].filter(Boolean); }
 function allPicks(g){ return [...g.blue.picks,...g.red.picks].map(p=>p&&p.hero).filter(Boolean); }
-function usedByTeamBefore(state,team,upto=state.gameIndex){
+function sidePlaying(game,teamId){
+  if(!game||!game.sides) return null;
+  if(game.sides.blue===teamId) return "blue";
+  if(game.sides.red===teamId) return "red";
+  return null;
+}
+function usedByTeamBefore(state,color,upto=state.gameIndex){
+  const teamId=teamIdOn(state.games[upto]||currentGame(state),color);
   const used=new Set();
-  for(let i=0;i<upto;i++) for(const p of state.games[i][team].picks) if(p&&p.hero) used.add(p.hero);
+  for(let i=0;i<upto;i++){
+    const side=sidePlaying(state.games[i],teamId);
+    if(!side) continue;
+    for(const p of state.games[i][side].picks) if(p&&p.hero) used.add(p.hero);
+  }
   return used;
 }
 function teamHasFamily(g,team,family){
@@ -165,29 +184,51 @@ function firstIncompleteBefore(state,index){
 // 普通局里同一方跨局重复选用。G7 巅峰对决不参与。同一英雄出现在多局时，每局都与第一次选用配对。
 function findSeriesConflicts(state){
   const conflicts=[];
-  for(const team of TEAMS){
+  for(const teamId of ["A","B"]){
     const firstGame=new Map();
     for(let i=0;i<state.games.length;i++){
       const game=state.games[i];
       if(!game||game.mode==="peak") continue;
+      const side=sidePlaying(game,teamId);
+      if(!side) continue;
       const seen=new Set();
-      for(const pick of game[team].picks){
+      for(const pick of game[side].picks){
         const hero=pick&&pick.hero;
         if(!hero||seen.has(hero)) continue;
         seen.add(hero);
-        if(firstGame.has(hero)) conflicts.push({team,hero,games:[firstGame.get(hero),i]});
+        if(firstGame.has(hero)) conflicts.push({team:teamId,hero,games:[firstGame.get(hero),i]});
         else firstGame.set(hero,i);
       }
     }
   }
   return conflicts;
 }
+function scoreBefore(state,index){
+  const score={A:0,B:0};
+  for(let i=0;i<index&&i<state.games.length;i++){
+    const winner=state.games[i].winner;
+    if(winner==="A"||winner==="B") score[winner]++;
+  }
+  return score;
+}
+function seriesEntryBlock(state,index){
+  if(index<=0) return null;
+  const score=scoreBefore(state,index);
+  if(score.A>=4||score.B>=4) return {code:"series-over",message:"系列赛已结束"};
+  if(index>=GAME_COUNT-1&&!(score.A===3&&score.B===3)) return {code:"series-not-tied",message:"巅峰对决只在 3:3 时进行"};
+  return null;
+}
 function nextGame(state){
   if(!currentGame(state).complete) return fail("game-not-complete","本局 BP 还没完成。");
   if(state.gameIndex>=GAME_COUNT-1) return fail("series-complete","已经是 BO7 最后一局。");
   const blocked=firstIncompleteBefore(state,state.gameIndex);
   if(blocked!==-1) return fail("previous-game-incomplete",`请先完成第 ${blocked+1} 局`);
+  const block=seriesEntryBlock(state,state.gameIndex+1);
+  if(block) return fail(block.code,block.message);
   const next=clone(state);
+  const current=next.games[next.gameIndex];
+  const upcoming=next.games[next.gameIndex+1];
+  upcoming.sides={blue:current.sides.blue,red:current.sides.red};
   next.gameIndex++;
   return {ok:true,state:next};
 }
@@ -201,16 +242,24 @@ function knownHeroName(name){
 function normalizeState(raw){
   const next=raw&&typeof raw==="object"?clone(raw):createFreshState();
   const oldVersion=Number(next.version)||1;
-  next.version=3;
+  const migratedFrom=oldVersion;
+  next.version=4;
   next.gameIndex=Math.max(0,Math.min(6,Number(next.gameIndex)||0));
-  next.teams=next.teams&&typeof next.teams==="object"?next.teams:{};
-  next.teams.blueName=String(next.teams.blueName||"蓝方");
-  next.teams.redName=String(next.teams.redName||"红方");
+  const rawTeams=next.teams&&typeof next.teams==="object"?next.teams:{};
+  next.teams=migratedFrom>=4&&rawTeams.A&&rawTeams.B
+    ?{A:{name:String(rawTeams.A.name||"蓝方")},B:{name:String(rawTeams.B.name||"红方")}}
+    :{A:{name:String(rawTeams.blueName||rawTeams.A?.name||"蓝方")},B:{name:String(rawTeams.redName||rawTeams.B?.name||"红方")}};
   const oldGames=Array.isArray(next.games)?next.games:[];
   next.games=Array.from({length:GAME_COUNT},(_,i)=>{
     const fallback=createGame(i);
     const game=oldGames[i]&&typeof oldGames[i]==="object"?oldGames[i]:fallback;
     game.mode=i===GAME_COUNT-1?"peak":"normal";
+    if(migratedFrom<4){ game.sides={blue:"A",red:"B"}; game.winner=null; }
+    else{
+      const sides=game.sides;
+      game.sides=sides&&sides.blue!==sides.red&&(sides.blue==="A"||sides.blue==="B")&&(sides.red==="A"||sides.red==="B")?{blue:sides.blue,red:sides.red}:{blue:"A",red:"B"};
+      if(game.winner!=="A"&&game.winner!=="B") game.winner=null;
+    }
     game.history=(Array.isArray(game.history)?game.history:[])
       .map(item=>({text:String(item&&item.text||"")}))
       .filter(item=>item.text)
@@ -307,7 +356,7 @@ function validateState(raw){
     }
   }
   for(const conflict of findSeriesConflicts(normalized)){
-    pushError(errors,"series-conflict",`${conflict.team==="blue"?"蓝方":"红方"}在第 ${conflict.games[0]+1} 局和第 ${conflict.games[1]+1} 局重复选用 ${conflict.hero}`);
+    pushError(errors,"series-conflict",`${conflict.team} 在第 ${conflict.games[0]+1} 局和第 ${conflict.games[1]+1} 局重复选用 ${conflict.hero}`);
   }
   return {ok:errors.length===0,errors};
 }
@@ -316,6 +365,6 @@ root.KPL_BP_RULES=Object.freeze({
   NORMAL_STEPS,PEAK_STEPS,LANE_KEYS,LANE_NAMES,TEAMS,GAME_COUNT,
   heroList,heroByName,createGame,createFreshState,currentGame,currentStep,stepsFor,
   usedByTeamBefore,heroStatus,applyHero,applyTimeout,setLane,nextGame,picksLocked,findSeriesConflicts,firstIncompleteBefore,
-  normalizeState,validateState
+  normalizeState,validateState,scoreBefore,seriesEntryBlock
 });
 })(typeof globalThis!=="undefined"?globalThis:this);

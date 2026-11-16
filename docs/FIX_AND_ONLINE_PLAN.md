@@ -30,7 +30,7 @@
 | A1 | 单机按顺序推进，消除跳局重复选用 | — | grokbot | `grokbot/a1-series-order` | 已完成 |
 | A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 已完成 |
 | A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 已完成 |
-| B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 待认领 |
+| B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 已完成 |
 | B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 待认领 |
 | D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 待认领 |
 | D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 待认领 |
@@ -197,7 +197,13 @@
 - parity 套件按新语义继续逐英雄对照。
 - 跑 `npm run test:bp`、`npm run test:import`、`npm run test:parity`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+状态版本升到 4。`teams` 改为 `{A:{name}, B:{name}}`，每局增加 `sides` 和 `winner`。v3 及更早的存档把 `blueName/redName` 迁到 A/B，每局默认 A 执蓝、B 执红，`winner` 为 null。跨局已用英雄和 `findSeriesConflicts` 按 `sides` 换算队伍，返回的 `team` 是 `A` 或 `B`。BP 完成后可改选 A 胜或 B 胜。进入下一局前确认边，默认沿用上一局，败方可通过「换边」对调；顶部显示 `A n : n B`。任一队 4 胜后后续局锁定；G7 只在此前 3:3 时能进。`teamLabel(颜色)` 返回该局执这个颜色的队伍名。`npm run sync:heroes` 已跑，英雄名单没有变化。
+
+与计划的差异：联机席位仍是蓝/红，服务端暂时把蓝席写成 A、红席写成 B，真正的换边和胜负消息留到 B2。单机进入下一局都会先确认，已有测试改为点确认。房间全流程测试补了交替胜负，否则新规则不允许没有 3:3 就进 G7。胜负按钮只在单机显示。
+
+测试：`npm run test:bp` 浏览器 33/33；`npm run test:import` 浏览器 8/8；`npm run test:parity` 浏览器 4/4；`npm test` 浏览器 134/134，Node 150/150，失败 0。联机协议还没加选边和胜负，但共享 `nextGame` 已拒绝系列赛结束和非 3:3 的 G7。
 
 ---
 

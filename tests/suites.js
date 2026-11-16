@@ -136,6 +136,47 @@ async function bpSuite(ctx,suite){
     assertion(ctx.state().gameIndex===0,"已完成的更早对局不能回去查看");
   });
 
+  await runCase(suite,"换边后跨局限制跟着队伍而不是颜色",()=>{
+    ctx.reset();
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    ctx.completeCurrentGame();
+    ctx.win().setSeriesWinner("B");
+    ctx.win().nextGame();
+    ctx.win().document.querySelector("#swapSides").click();
+    ctx.win().document.querySelector("#confirmAction").click();
+    const g2=ctx.state().games[1];
+    assertion(ctx.state().gameIndex===1&&g2.sides.blue==="B"&&g2.sides.red==="A","换边后 A 没有改执红方");
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    assertion(!ctx.status("廉颇").disabled,"B 执蓝时不能选用 A 已经用过的廉颇");
+    ctx.choose("鲁班七号");
+    assertion(ctx.status("廉颇").disabled&&ctx.status("廉颇").reason==="己方已用","A 换到红方后还能再选廉颇");
+  });
+
+  await runCase(suite,"先到 4 胜后后续局锁定，3:3 才能进 G7",()=>{
+    ctx.reset();
+    const four=ctx.state();
+    for(let i=0;i<4;i++){ four.games[i].complete=true; four.games[i].winner="A"; }
+    ctx.api().replaceState(four);
+    ctx.win().setGameIndex(4);
+    assertion(ctx.state().gameIndex===0,"四胜后仍能进入后续局");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("系列赛已结束"),"四胜后没有提示系列赛结束");
+    assertion([...ctx.win().document.querySelectorAll("#gameTabs .tab")][4].classList.contains("locked"),"后续局没有锁定");
+    const tied=ctx.state();
+    for(let i=0;i<6;i++){ tied.games[i].complete=true; tied.games[i].winner=i%2===0?"A":"B"; }
+    tied.gameIndex=5;
+    ctx.api().replaceState(tied);
+    ctx.win().setGameIndex(6);
+    assertion(ctx.state().gameIndex===6,"3:3 不能进入巅峰对决");
+    const early=ctx.state();
+    early.games[5].winner=null;early.gameIndex=5;
+    ctx.api().replaceState(early);
+    ctx.win().setGameIndex(6);
+    assertion(ctx.state().gameIndex===5,"未到 3:3 进入了巅峰对决");
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("3:3"),"没有提示巅峰对决需要 3:3");
+    assertion(ctx.win().document.querySelector(".seriesScore").textContent==="A 3 : 2 B","顶部比分不正确");
+  });
+
   await runCase(suite,"历史英雄仍可进入任一方 Ban 池",()=>{
     ctx.reset();
     const fixture=ctx.state();fixture.games[0].blue.picks[0]={hero:"鲁班大师",lane:null};fixture.games[0].complete=true;fixture.games[0].stepIndex=20;fixture.gameIndex=1;fixture.games[1].stepIndex=0;
@@ -390,7 +431,7 @@ async function modeSuite(ctx,suite){
       ctx.completeCurrentGame();
       const current=ctx.state().games[gameIndex];
       assertion(current.blue.picks.every(p=>p.hero)&&current.red.picks.every(p=>p.hero),`G${gameIndex+1} 未选满`);
-      if(gameIndex<2){ctx.win().nextGame();assertion(ctx.state().gameIndex===gameIndex+1,"进入下一局失败");}
+      if(gameIndex<2){ctx.win().nextGame();ctx.win().document.querySelector("#confirmAction").click();assertion(ctx.state().gameIndex===gameIndex+1,"进入下一局失败");}
     }
     for(const team of ["blue","red"]){
       const picks=ctx.state().games.slice(0,3).flatMap(g=>g[team].picks.map(p=>p.hero));
@@ -450,7 +491,7 @@ async function modeSuite(ctx,suite){
 
 async function importSuite(ctx,suite){
   await runCase(suite,"导出再导入完整恢复比赛",()=>{
-    ctx.reset();ctx.completeCurrentGame();ctx.win().nextGame();ctx.runActions(12);const before=ctx.state(),exported=ctx.exportObject();
+    ctx.reset();ctx.completeCurrentGame();ctx.win().nextGame();ctx.win().document.querySelector("#confirmAction").click();ctx.runActions(12);const before=ctx.state(),exported=ctx.exportObject();
     ctx.reset();ctx.modalImport(JSON.stringify(exported));
     assertion(equal(ctx.state(),before),"导出再导入后状态不一致");
   });
@@ -459,7 +500,8 @@ async function importSuite(ctx,suite){
     ctx.reset();const legacy={version:1,gameIndex:0,teams:{blueName:"旧蓝"},games:[{stepIndex:0,blue:{bans:[],picks:[]},red:{bans:[],picks:[]}}]};
     ctx.modalImport(JSON.stringify(legacy));const state=ctx.state();
     assertion(state.version===ctx.defs().stateVersion&&state.games.length===7,"旧数据未迁移为当前结构");
-    assertion(state.teams.blueName==="旧蓝"&&state.teams.redName==="红方","缺失队伍字段未补默认值");
+    assertion(state.teams.A.name==="旧蓝"&&state.teams.B.name==="红方","缺失队伍字段未补默认值");
+    assertion(state.games.every(g=>g.sides.blue==="A"&&g.sides.red==="B"&&g.winner===null),"旧存档没有迁成 A 执蓝、B 执红");
   });
 
   await runCase(suite,"越界步骤与非法分路不会破坏页面",()=>{
@@ -501,7 +543,7 @@ async function importSuite(ctx,suite){
   });
 
   await runCase(suite,"导入的队伍名按纯文本渲染",()=>{
-    ctx.reset();const malicious='<img id="xss-marker" src="x" onerror="window.__xss=1">';const payload=ctx.state();payload.teams.blueName=malicious;
+    ctx.reset();const malicious='<img id="xss-marker" src="x" onerror="window.__xss=1">';const payload=ctx.state();payload.teams.A.name=malicious;
     ctx.modalImport(JSON.stringify(payload));
     assertion(!ctx.win().document.querySelector("#xss-marker"),"队伍名被当成 HTML 注入页面");
     assertion(ctx.win().document.querySelector("#blueTeam .teamTitle").textContent===malicious,"队伍名没有按原始纯文本显示");
@@ -512,6 +554,14 @@ async function importSuite(ctx,suite){
     ctx.reset();ctx.runActions(3);const before=ctx.state();ctx.modalImport("{not-json");
     assertion(equal(ctx.state(),before),"非法 JSON 破坏了原比赛状态");
     assertion(ctx.win().document.querySelector("#toast").textContent.includes("导入失败"),"非法 JSON 没有错误提示");
+  });
+
+  await runCase(suite,"v3 存档迁成队伍 A/B 且默认 A 执蓝",()=>{
+    ctx.reset();
+    ctx.modalImport(JSON.stringify({version:3,gameIndex:0,teams:{blueName:"旧蓝",redName:"旧红"},games:[{stepIndex:0,blue:{bans:[],picks:[]},red:{bans:[],picks:[]}}]}));
+    const state=ctx.state();
+    assertion(state.version===4&&state.teams.A.name==="旧蓝"&&state.teams.B.name==="旧红","v3 队名没有迁到 A/B");
+    assertion(state.games.every(g=>g.sides.blue==="A"&&g.sides.red==="B"&&g.winner===null),"v3 边和胜负没有按默认迁移");
   });
 
   await runCase(suite,"缺少 games 的对象导入失败且原状态不变",()=>{
@@ -1365,9 +1415,11 @@ async function paritySuite(ctx,suite){
         }
       }
       if(game<6){
+        ctx.win().setSeriesWinner(game%2===0?"A":"B");
         const expected=R.nextGame(ctx.state());
-        assertion(expected.ok,"共享规则拒绝进入下一局");
+        assertion(expected.ok,"共享规则拒绝进入下一局",expected.message);
         ctx.win().nextGame();
+        ctx.win().document.querySelector("#confirmAction").click();
         assertion(ctx.state().gameIndex===expected.state.gameIndex,"进入下一局后局数不一致");
       }
       assertion(done.games[done.gameIndex].complete,"本局未完成");
@@ -1522,7 +1574,7 @@ async function onlineSuite(ctx,suite){
     const join=h.sent[0];
     assertion(join.type==="join"&&join.seat==="blue"&&/^[A-Za-z0-9_-]{8,64}$/.test(join.clientId),"join 消息不正确",JSON.stringify(join));
     assertion(ctx.state().games[0].blue.bans[0]===null,"联机状态没有覆盖本地状态");
-    assertion(ctx.state().teams.blueName==="星辰","队名未同步");
+    assertion(ctx.state().teams.A.name==="星辰","队名未同步");
     ctx.choose("小乔");
     ctx.win().save();
     assertion(ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1")===storedBefore,"联机期间写入了单机存档");

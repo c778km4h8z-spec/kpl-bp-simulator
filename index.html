@@ -107,6 +107,7 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .tab.active{color:#111;background:linear-gradient(180deg,#FFE6A5,#D8A84E);border-color:transparent;font-weight:800}
 .tab.done{color:var(--text);border-color:rgba(82,215,144,.45);background:rgba(82,215,144,.13)}
 .tab.locked{opacity:.42;cursor:not-allowed}
+.seriesScore{align-self:center;padding:0 8px;font-weight:800;letter-spacing:.04em}
 .now{
   display:flex;align-items:center;justify-content:center;gap:10px;
   font-weight:800;
@@ -1559,7 +1560,7 @@ const PEAK_STEPS = [
 function S(type,team,slot,label){ return {type,team,slot,label}; }
 
 const STORAGE_KEY = "wzry-kpl-bp-simulator-v1";
-const STATE_VERSION = 3;
+const STATE_VERSION = 4;
 let startupNotice=null;
 let state = loadState() || createFreshState();
 let undoStack = [];
@@ -1577,7 +1578,7 @@ function createFreshState(){
   return {
     version: STATE_VERSION,
     gameIndex: 0,
-    teams: {blueName:"蓝方", redName:"红方"},
+    teams: {A:{name:"蓝方"}, B:{name:"红方"}},
     games: Array.from({length:7}, (_,i)=>createGame(i)),
   };
 }
@@ -1587,6 +1588,7 @@ function createGame(i){
     stepIndex: 0,
     complete: false,
     winner: null,
+    sides: {blue:"A", red:"B"},
     blue: {bans:Array(5).fill(null), picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     red: {bans:Array(5).fill(null), picks:Array.from({length:5},()=>({hero:null,lane:null}))},
     history: []
@@ -1619,15 +1621,22 @@ function normalizeState(raw){
   const oldVersion = Number(next.version) || 1;
   next.version = STATE_VERSION;
   next.gameIndex = Math.max(0, Math.min(6, Number(next.gameIndex) || 0));
-  next.teams = next.teams && typeof next.teams === "object" ? next.teams : {};
-  next.teams.blueName = String(next.teams.blueName || "蓝方");
-  next.teams.redName = String(next.teams.redName || "红方");
+  const rawTeams = next.teams && typeof next.teams === "object" ? next.teams : {};
+  next.teams = oldVersion>=4 && rawTeams.A && rawTeams.B
+    ? {A:{name:String(rawTeams.A.name||"蓝方")}, B:{name:String(rawTeams.B.name||"红方")}}
+    : {A:{name:String(rawTeams.blueName||rawTeams.A?.name||"蓝方")}, B:{name:String(rawTeams.redName||rawTeams.B?.name||"红方")}};
 
   const oldGames = Array.isArray(next.games) ? next.games : [];
   next.games = Array.from({length:7}, (_,i)=>{
     const fallback = createGame(i);
     const game = oldGames[i] && typeof oldGames[i] === "object" ? oldGames[i] : fallback;
     game.mode = i===6 ? "peak" : "normal";
+    if(oldVersion<4){ game.sides={blue:"A",red:"B"}; game.winner=null; }
+    else{
+      const sides=game.sides;
+      game.sides=sides&&sides.blue!==sides.red&&(sides.blue==="A"||sides.blue==="B")&&(sides.red==="A"||sides.red==="B")?{blue:sides.blue,red:sides.red}:{blue:"A",red:"B"};
+      if(game.winner!=="A"&&game.winner!=="B") game.winner=null;
+    }
     // v1 把完整快照递归塞进 history，连续操作后体积会指数膨胀并撑爆 localStorage。
     // 升级时只保留用于界面展示的文字记录。
     game.history = (Array.isArray(game.history) ? game.history : [])
@@ -1672,22 +1681,44 @@ function normalizeState(raw){
 }
 function findSeriesConflicts(series){
   const conflicts=[];
-  for(const team of ["blue","red"]){
+  for(const teamId of ["A","B"]){
     const firstGame=new Map();
     for(let i=0;i<series.games.length;i++){
       const game=series.games[i];
       if(!game||game.mode==="peak") continue;
+      const side=sidePlaying(game,teamId);
+      if(!side) continue;
       const seen=new Set();
-      for(const pick of game[team].picks){
+      for(const pick of game[side].picks){
         const hero=pick&&pick.hero;
         if(!hero||seen.has(hero)) continue;
         seen.add(hero);
-        if(firstGame.has(hero)) conflicts.push({team,hero,games:[firstGame.get(hero),i]});
+        if(firstGame.has(hero)) conflicts.push({team:teamId,hero,games:[firstGame.get(hero),i]});
         else firstGame.set(hero,i);
       }
     }
   }
   return conflicts;
+}
+function scoreBefore(index){
+  const score={A:0,B:0};
+  for(let i=0;i<index&&i<state.games.length;i++){
+    const winner=state.games[i].winner;
+    if(winner==="A"||winner==="B") score[winner]++;
+  }
+  return score;
+}
+function seriesScore(){
+  const score={A:0,B:0};
+  for(const game of state.games) if(game.winner==="A"||game.winner==="B") score[game.winner]++;
+  return score;
+}
+function seriesEntryBlock(index){
+  if(index<=0) return null;
+  const score=scoreBefore(index);
+  if(score.A>=4||score.B>=4) return {code:"series-over",message:"系列赛已结束"};
+  if(index>=6&&!(score.A===3&&score.B===3)) return {code:"series-not-tied",message:"巅峰对决只在 3:3 时进行"};
+  return null;
 }
 function validateState(raw){
   if(!raw||typeof raw!=="object"||Array.isArray(raw)||!Array.isArray(raw.games))
@@ -1752,7 +1783,7 @@ function validateState(raw){
     }
   }
   for(const conflict of findSeriesConflicts(normalized)){
-    errors.push({code:"series-conflict",message:`${conflict.team==="blue"?"蓝方":"红方"}在第 ${conflict.games[0]+1} 局和第 ${conflict.games[1]+1} 局重复选用 ${conflict.hero}`});
+    errors.push({code:"series-conflict",message:`${conflict.team} 在第 ${conflict.games[0]+1} 局和第 ${conflict.games[1]+1} 局重复选用 ${conflict.hero}`});
   }
   return {ok:errors.length===0,errors};
 }
@@ -1785,12 +1816,21 @@ function allCurrentBans(g=currentGame()){
 function allCurrentPicks(g=currentGame()){
   return [...g.blue.picks, ...g.red.picks].map(p=>p?.hero).filter(Boolean);
 }
-function usedByTeamBefore(team, uptoGameIndex=state.gameIndex){
+function sidePlaying(game,teamId){
+  if(!game?.sides) return null;
+  if(game.sides.blue===teamId) return "blue";
+  if(game.sides.red===teamId) return "red";
+  return null;
+}
+function usedByTeamBefore(color, uptoGameIndex=state.gameIndex){
+  const game=state.games[uptoGameIndex]||currentGame();
+  const sideId=game?.sides?.[color];
+  const teamId=sideId==="A"||sideId==="B"?sideId:(color==="blue"?"A":"B");
   const used = new Set();
   for(let i=0;i<uptoGameIndex;i++){
-    for(const p of state.games[i][team].picks){
-      if(p?.hero) used.add(p.hero);
-    }
+    const side=sidePlaying(state.games[i], teamId);
+    if(!side) continue;
+    for(const p of state.games[i][side].picks) if(p?.hero) used.add(p.hero);
   }
   return used;
 }
@@ -2087,24 +2127,46 @@ function nextGame(){
     return;
   }
   if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
-  if(!g.complete){
-    return askConfirm({
-      title:"强制进入下一局？",
-      message:"本局 BP 还没完成。继续后，本局会被标记为已完成。",
-      confirmText:"继续",
-      onConfirm:()=>{
-        if(firstIncompleteBefore(state.gameIndex)!==-1) return goToNextGame();
-        g.complete=true;
-        goToNextGame();
-      }
-    });
-  }
-  goToNextGame();
+  const block=seriesEntryBlock(state.gameIndex+1);
+  if(block) return toast(block.message);
+  openNextGameDialog();
 }
-function goToNextGame(){
+function openNextGameDialog(){
+  const g=currentGame();
+  let sides={blue:g.sides.blue, red:g.sides.red};
+  const loser=g.winner==="A"?"B":g.winner==="B"?"A":null;
+  const paint=()=>{
+    const aBlue=sides.blue==="A";
+    openModal(`<h2>${g.complete?"进入下一局":"强制进入下一局？"}</h2>
+      <p>${g.complete?"":"本局 BP 还没完成。继续后，本局会被标记为已完成，没选的空位保持空。"}</p>
+      <p>${loser?`上一局败方 ${loser} 选择下一局的边。`:"本局还没有胜负，默认沿用当前边。"}当前：A 执${aBlue?"蓝":"红"}，B 执${aBlue?"红":"蓝"}。</p>
+      <div class="modalActions">
+        <button id="swapSides">换边</button>
+        <button id="confirmAction" class="primary">进入下一局</button>
+        <button id="closeModal">取消</button>
+      </div>`);
+    $("#swapSides").onclick=()=>{ sides={blue:sides.red, red:sides.blue}; paint(); };
+    $("#confirmAction").onclick=()=>{
+      closeModal();
+      if(!g.complete){
+        if(firstIncompleteBefore(state.gameIndex)!==-1) return goToNextGame(sides);
+        g.complete=true;
+      }
+      goToNextGame(sides);
+    };
+    $("#closeModal").onclick=closeModal;
+  };
+  paint();
+}
+function goToNextGame(sides){
   const blocked=firstIncompleteBefore(state.gameIndex);
   if(blocked!==-1) return toast(`请先完成第 ${blocked+1} 局`);
   if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
+  const block=seriesEntryBlock(state.gameIndex+1);
+  if(block) return toast(block.message);
+  const upcoming=state.games[state.gameIndex+1];
+  const chosen=sides||currentGame().sides;
+  upcoming.sides={blue:chosen.blue, red:chosen.red};
   state.gameIndex++;
   // 撤销只作用于当前局；进入新局后不允许旧快照把界面和数据跳回上一局。
   undoStack=[];
@@ -2134,11 +2196,24 @@ function setGameIndex(i){
   }
   const blocked=firstIncompleteBefore(i);
   if(blocked!==-1) return toast(`请先完成第 ${blocked+1} 局`);
+  const block=seriesEntryBlock(i);
+  if(block) return toast(block.message);
   if(online) return toast("联机对局按顺序进行，由房间统一切换。");
   undoStack=[];
   state.gameIndex=i; editingBan=null;clearPendingHero(); save(); render();
 }
-function teamLabel(team){ return team==="blue" ? state.teams.blueName : state.teams.redName; }
+function teamLabel(color){
+  const id=currentGame().sides?.[color];
+  const teamId=id==="A"||id==="B"?id:(color==="blue"?"A":"B");
+  return state.teams[teamId]?.name||teamId;
+}
+function setSeriesWinner(teamId){
+  if(teamId!=="A"&&teamId!=="B") return;
+  const g=currentGame();
+  if(!g.complete) return toast("请先完成本局 BP。");
+  g.winner=teamId;
+  save();render();
+}
 
 function phaseStateKey(){
   const g=currentGame();
@@ -2220,13 +2295,20 @@ function renderHeroHall(){
 function renderTabs(){
   const wrap=$("#gameTabs");
   wrap.innerHTML="";
+  const score=seriesScore();
+  const scoreEl=document.createElement("span");
+  scoreEl.className="seriesScore";
+  scoreEl.textContent=`A ${score.A} : ${score.B} B`;
+  wrap.appendChild(scoreEl);
   state.games.forEach((g,i)=>{
-    const blocked=firstIncompleteBefore(i);
+    const earlier=firstIncompleteBefore(i);
+    const block=seriesEntryBlock(i);
+    const locked=earlier!==-1||Boolean(block);
     const b=document.createElement("button");
-    b.className="tab"+(i===state.gameIndex?" active":"")+(g.complete?" done":"")+(blocked!==-1?" locked":"");
+    b.className="tab"+(i===state.gameIndex?" active":"")+(g.complete?" done":"")+(locked?" locked":"");
     b.textContent = i===6 ? "G7巅峰" : "G"+(i+1);
-    if(blocked!==-1){
-      b.title=`请先完成第 ${blocked+1} 局`;
+    if(locked){
+      b.title=earlier!==-1?`请先完成第 ${earlier+1} 局`:block.message;
       b.setAttribute("aria-disabled","true");
     }
     b.onclick=()=>setGameIndex(i);
@@ -2243,7 +2325,11 @@ function renderStep(){
     return;
   }
   if(g.complete){
-    box.innerHTML = `<span class="pill">第 ${state.gameIndex+1} 局</span><span>BP 完成</span><span class="pill">${g.mode==="peak"?"巅峰对决":"全局BP"}</span>`;
+    const winnerButtons=online?"":`<button data-winner="A" class="${g.winner==="A"?"primary":""}">A 胜</button><button data-winner="B" class="${g.winner==="B"?"primary":""}">B 胜</button>`;
+    box.innerHTML = `<span class="pill">第 ${state.gameIndex+1} 局</span><span>BP 完成</span><span class="pill">${g.mode==="peak"?"巅峰对决":"全局BP"}</span>${winnerButtons}`;
+    box.querySelectorAll("[data-winner]").forEach(button=>{
+      button.onclick=()=>setSeriesWinner(button.dataset.winner);
+    });
     animatePhaseChange(box);
     return;
   }
@@ -2309,7 +2395,8 @@ function renderTeam(team, root){
       const val=$("#teamNameInput").value.trim();
       if(!val) return toast("队伍名不能为空。");
       if(online){ safeStorageSet(ONLINE_NAME_KEY,val.slice(0,18)); onlineSend({type:"rename",name:val.slice(0,18)}); closeModal(); return; }
-      state.teams[team==="blue"?"blueName":"redName"]=val.slice(0,18);
+      const teamId=currentGame().sides[team]==="B"?"B":"A";
+      state.teams[teamId].name=val.slice(0,18);
       save();closeModal();render();toast("队伍名已更新。");
     };
     $("#closeModal").onclick=closeModal;
@@ -4594,7 +4681,7 @@ window.runBpRuleAndLaneTests=function(){
     const legacyState=createFreshState();
     legacyState.version=2;legacyState.games[0].stepIndex=11;legacyState.games[0].blue.bans[2]="小乔";
     const migratedState=normalizeState(legacyState);
-    assert("旧存档第二轮 Ban 游标迁移正确",migratedState.version===3&&migratedState.games[0].blue.bans[2]==="小乔"&&migratedState.games[0].stepIndex===10);
+    assert("旧存档第二轮 Ban 游标迁移正确",migratedState.version===STATE_VERSION&&migratedState.games[0].blue.bans[2]==="小乔"&&migratedState.games[0].stepIndex===10);
 
     const yuanTank=heroByName("元流之子(坦克)"),yuanFarm=heroByName("元流之子(射手)"),yuanRoam=heroByName("元流之子(辅助)");
     reset();state.games[0].stepIndex=4;pickHero(yuanTank);

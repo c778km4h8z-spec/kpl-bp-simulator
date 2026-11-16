@@ -56,8 +56,10 @@ function rememberAction(room,actionId){
   if(room.recentActions.length>64) room.recentActions.shift();
 }
 function syncTeamNames(room){
-  room.state.teams.blueName=room.seats.blue?.name||"蓝方";
-  room.state.teams.redName=room.seats.red?.name||"红方";
+  if(!room.state.teams?.A||!room.state.teams?.B) room.state.teams={A:{name:"蓝方"},B:{name:"红方"}};
+  // B1 起状态按队伍 A/B 记名。席位仍是蓝/红，G1 默认 A 执蓝、B 执红；B2 再按 sides 换算。
+  room.state.teams.A.name=room.seats.blue?.name||"蓝方";
+  room.state.teams.B.name=room.seats.red?.name||"红方";
 }
 function err(code,message,extra={}){ return {error:{code,message,...extra}}; }
 
