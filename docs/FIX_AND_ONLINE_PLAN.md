@@ -1,0 +1,277 @@
+# 修复与联机后续计划
+
+日期：2026-11-16。执行者：**grokbot**。来源：`docs/AUDIT-2026-09-29.md` 中尚未处理的问题，以及 v4 联机首版之后的后续项。
+
+已完成、不在本计划内的：测试入口在 root 容器下可运行；对弈界面 v4；联机首版（房间、席位、服务器校验、撤销申请、限时、重连）；英雄卡键盘操作；输入框内 Ctrl+Z；导出复制的误报。见 README「v4 对弈界面与联机对战」。
+
+## 开工前必读
+
+- 先读仓库根目录 `AGENTS.md`（规则 1–19），尤其是：
+  - 改 BP 规则前后都跑全部测试；
+  - 修 Bug 必须新增能复现它的回归测试；
+  - 不得删除、跳过或弱化已有测试；
+  - 第 19 条：BP 流程变了要同步 `shared/bp-rules.js` 和 `shared/heroes.js`。
+- **基线分支**：`claude/bp-simulator-improvements-ij7mqf`；合并进 `main` 之后改用 `main`。每批从基线（或上一批的分支）新开分支，命名 `grokbot/<批次号>-<简称>`，例如 `grokbot/a1-series-order`。
+- **一批一个分支、一次提交**：中文提交信息，推送分支，不开 PR，不合并，不部署。
+- **测试命令**：
+  - 全部：`npm test`（浏览器套件 + Node 房间逻辑）；
+  - 单个套件：`KPL_TEST_SUITE=<套件> node --test tests/regression.test.mjs`；
+  - 房间逻辑：`npm run test:room`。
+  - 环境里装了 Playwright 会自动使用；否则用本机 Chrome，可用 `CHROME_PATH` 指定。
+- **当前基线**：浏览器 123/126，失败 3 项见 A3；Node 房间 14/14。每批完成后，除了本批要修的项，失败数不得增加。
+- **实施记录**：写在本文件对应批次的「实施记录」小节。内容包括：做了什么、新增/修改的测试与通过数、与计划的差异、对联机的影响。
+- **回报格式**：分支、提交号、改动文件、测试命令与通过/失败数、与计划的差异、风险。
+
+## 分工与顺序
+
+| 批次 | 内容 | 依赖 | 执行者 | 分支 | 状态 |
+|---|---|---|---|---|---|
+| A3 | 查清 3 项失败测试 | — | grokbot | `grokbot/a3-failing-tests` | 待认领 |
+| A1 | 单机按顺序推进，消除跳局重复选用 | — | grokbot | `grokbot/a1-series-order` | 待认领 |
+| A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 待认领 |
+| A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 待认领 |
+| B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 待认领 |
+| B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 待认领 |
+| D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 待认领 |
+| D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 待认领 |
+| C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 待认领 |
+| C2 | 职业数据按赛事/版本分别衰减 | C1 | grokbot | `grokbot/c2-patch-decay` | 待认领 |
+
+- A3 可以和 A1 并行，两者改的文件不重叠。
+- 其余批次按表中依赖顺序做，后一批在前一批的分支上继续。
+- C 组改的是评分模型。用户已在 2026-11-16 要求写进计划，算作 `AGENTS.md` 第 12 条要求的明确授权。
+
+---
+
+## A3 查清 3 项失败测试
+
+**现象**（基线就失败）：
+
+1. `ownership｜真实阵容的未解决并发冲突进入独立账本`（`tests/suites.js:1171`）：预期出现职责冲突，实际返回 `naturally-resolved`。
+2. `phase｜真实前期阵容与后期阵容形成阶段交叉且蓝红对称`（`tests/suites.js:793`）：报错「后期阵容没有取得后期兑现优势」。
+3. `legacy｜原结构倾向兼容入口`（`tests/suites.js:1207` → 页面里的 `runProbabilityCalibrationTests()`）：`standard-close` 等用例的区间不符合预期。其中「狄仁杰应为 notImported」的旧断言已经与当前数据（exact）不一致。
+
+**规则**
+
+- 逐项判断属于哪一类，并在实施记录里写出证据（相关数据、中间分数）：
+  - (a) 测试预期已经过时，原因是数据更新了；
+  - (b) 模型行为退步了。
+- (a) 类：更新预期，并写明产品依据，例如「2026-07-21 起狄仁杰职业数据为 exact」。不得放宽阈值、不得删除断言。保留规则不变量（蓝红对称、账本闭合、有界）。
+- (b) 类：修模型，不改测试。
+
+**验收**：3 项全部通过，其他测试不受影响，每项都有原因说明。
+
+**测试**：`npm run test:ownership`、`npm run test:phase`、`npm run test:probability`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## A1 单机按顺序推进，消除跳局重复选用
+
+**问题**：先在 G2 选廉颇，再回 G1 也能选廉颇，两局同时保留。原因是 `usedByTeamBefore()`（`index.html:1677`）只检查当前局之前的对局，而 `setGameIndex()`（`index.html:2010`）允许进入任意一局。
+
+**规则**（产品决定，2026-11-16）：
+
+- 单机和联机一致：**只有前面各局都已完成，才能进入后一局**。
+- 已完成或更早的局可以随时回去查看；在那些局里仍可重选 Ban、调整分路（已有功能）。
+- 点击还不能进入的局：标签显示为锁定，并提示「请先完成第 N 局」，不切换。
+- 「强制进入下一局」保留（会把本局标记为完成）。被强制完成的局里没选的空位保持空。
+- 重选更早一局的 Ban 时，若新 Ban 的英雄在**本局**已被选用，继续按现有规则拒绝。Ban 不影响跨局限制，无需额外处理。
+- 在 `shared/bp-rules.js` 新增 `findSeriesConflicts(state)`：返回普通局里同一方跨局重复选用的英雄清单 `[{team, hero, games:[i,j]}]`。G7 巅峰对决不参与。A2 和服务端都会复用它。
+
+**改动文件**：
+- `index.html`：`setGameIndex`、`renderTabs`（锁定样式）；
+- `shared/bp-rules.js`：新增函数；
+- `tests/suites.js`。
+
+**验收与测试**：
+- 新增回归测试：复现审计里的路径（先点 G2 → 完成 4 个 Ban → 蓝方选廉颇 → 回 G1），断言无法进入 G2，且不会出现重复选用。
+- 新增 `findSeriesConflicts` 的单元断言：放在 parity 套件，或在 `tests/room.test.mjs` 新增用例。
+- 跑 `npm run test:bp`、`npm run test:parity`、`npm run test:room`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## A2 存档/导入的语义校验与原子替换
+
+**问题**：`normalizeState()`（`index.html:1602`）只修整数据形状，不验证比赛状态：
+
+- `stepIndex=0.5` 会让渲染报错；
+- `stepIndex=20` 配合空阵容会被当作已完成；
+- 同一英雄同时被 Ban 和 Pick、同队两人同一分路，这些状态都会被接受。
+
+**规则**：
+
+- 先校验，再替换。在 `index.html` 新增 `validateState(raw)`，返回 `{ok, errors:[中文说明]}`。对 `normalizeState` 之后的结果检查：
+  1. `gameIndex`、`stepIndex` 是整数，且在范围内；
+  2. 每局已填的 Ban/Pick 槽与「已经过的步骤」一一对应：步骤号小于 `stepIndex` 的槽可以有值，也可以是空（空 Ban 或强制完成）；**步骤号大于等于 `stepIndex` 的槽必须为空**；
+  3. 普通局内，同一英雄不能既被 Ban 又被 Pick，也不能被选两次；巅峰局不检查；
+  4. 同一队里，两人不能是同一分路；
+  5. 同队同一局最多一个元流形态；
+  6. 跨局重复用 A1 的 `findSeriesConflicts`；
+  7. `gameIndex` 之前的局必须全部 `complete`（A1 的顺序规则）。
+- `importState()`（`index.html:4828`）：校验失败时整体拒绝、原状态不变，并列出前几条错误；校验通过才替换并保存。
+- `loadState()`（`index.html:1593`）：启动时校验失败，就把原始文本另存到 `wzry-kpl-bp-simulator-v1-broken`，用全新状态启动，并提示「本地存档损坏，已另存并重新开始」。不得白屏。
+- 在 `shared/bp-rules.js` 实现同样的 `validateState`，供服务端在 B2 使用。parity 套件新增对照：用一组手写的非法状态和随机生成的合法状态，比较两边的 `ok` 与错误码，两边结论必须一致。
+
+**改动文件**：`index.html`、`shared/bp-rules.js`、`tests/suites.js`。
+
+**验收与测试**：
+- 审计列出的 3 个坏存档各写一个回归测试，均被拒绝且原状态不变。
+- 现有导入测试全部通过。
+- 跑 `npm run test:import`、`npm run test:bugbash`、`npm run test:parity`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## A4 保存失败的提示与损坏存档处理
+
+**问题**：`save()`（`index.html:1658`）直接调用 `localStorage.setItem`，没有 try/catch。容量不足、隐私模式、权限被拒时会抛异常，用户没有任何提示。
+
+**规则**：
+
+- `save()` 用 try/catch 包住。失败时提示「本地保存失败，刷新后可能丢失进度，建议先导出」；同一会话里同类提示最多出现一次。函数返回 `true/false`。
+- `loadState` 读取时的异常同样捕获（A2 已处理损坏的存档内容，这里处理读取本身出错）。
+- 页面其他直接读写 localStorage 的地方（图片模式、音量、联机 clientId 与队名）统一改用 `safeStorageGet/Set`，这两个函数已在联机代码里定义。
+
+**验收与测试**：
+- 新增回归测试：把 `localStorage.setItem` 换成会抛错的函数，然后执行一次 Ban；断言出现提示、BP 状态照常推进、页面不报错。
+- 跑 `npm run test:bugbash`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## B1 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机）
+
+**问题**：状态里只有 `teams.blueName/redName`，各局用颜色 `blue/red` 存阵容，跨局英雄限制也是按颜色累计。因此换边以后，已用英雄会算到另一支队伍头上；`winner` 字段也从未被使用。
+
+**规则**（产品决定，2026-11-16）：
+
+- **状态版本升到 4**：
+  - `teams: {A:{name}, B:{name}}`；
+  - 每局新增 `sides: {blue:"A"|"B", red:"A"|"B"}`，`winner: "A"|"B"|null`。
+  - 阵容仍按颜色存在 `game.blue/red`，所以 BP 流程与现有界面基本不用改。
+- **v3 旧存档迁移**：每局 `sides={blue:"A",red:"B"}`；`blueName→A`、`redName→B`；`winner` 保留 null。
+- 跨局「己方已用」改为按队伍累计：用 `sides` 把每局的颜色换算成队伍。`usedByTeamBefore`、`shared/bp-rules.js` 的 `usedByTeamBefore`、`findSeriesConflicts` 一起改。
+- **录入胜负**：一局 BP 完成后，可以在本局的结果区选「A 胜 / B 胜」，可以修改。
+- **选边**：G2 起默认由上一局的败方选边，界面提供「换边」按钮，进入下一局前确认。
+- **系列赛结束**：任一队先拿到 4 胜，系列赛结束，后续局锁定并提示。G7 巅峰对决只在 3:3 时进行。
+- 顶部局数标签显示比分，例如「A 2 : 1 B」。
+- `teamLabel(color)` 改为返回该局对应队伍的名称。赛训评审、导出等仍按颜色取阵容，不用改。
+
+**改动文件**：`index.html`（状态、迁移、渲染、胜负/选边界面）、`shared/bp-rules.js`、`tests/suites.js`。还要运行 `npm run sync:heroes`；英雄名单本身不变，只做确认。
+
+**验收与测试**：
+- 新增回归测试：G1 由 A 执蓝方选廉颇 → G2 换边（A 执红方）→ A 在 G2 不能再选廉颇，B 可以选。
+- v3 存档迁移测试（导入一份 v3 导出）。
+- 先到 4 胜后，后续局锁定。
+- 3:3 时才会进入 G7。
+- parity 套件按新语义继续逐英雄对照。
+- 跑 `npm run test:bp`、`npm run test:import`、`npm run test:parity`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## B2 联机房间接入队伍身份、选边、胜负
+
+**规则**：
+
+- 房间里的席位从 `blue/red` 改为队伍 `A/B`。创建房间时选的「蓝方/红方」变成「G1 执蓝 / 执红」。
+- 每局谁能操作，按 `sides` 把当前步骤的颜色换算成队伍再判断。
+- **新增消息**：
+  - `set-winner {gameIndex, winner, version}`：双方都可以提交；对方提交不同结果时，以最后一次为准，并广播事件；
+  - `choose-side {side, version}`：只有上一局败方能在进入下一局前提交，默认保持不变。
+- `next-game` 增加条件：本局已录入胜负，且系列赛未结束。
+- 服务端每次提交后都调用 A2 的 `validateState`；校验不通过就拒绝，状态保持原样（防御性检查）。
+- **已有房间迁移**：Durable Object 里存的 v3 房间读取时转成 v4，`seats.blue→A`、`seats.red→B`。
+- 客户端：房间徽标和队伍面板显示「你（A 队，本局执蓝）」；不该自己操作时的提示随之更新。
+
+**改动文件**：`server/room-core.js`、`server/worker.js`（只在需要时改）、`shared/bp-rules.js`、`index.html`（联机部分）、`tests/room.test.mjs`、`tests/suites.js`（online 套件）。
+
+**验收与测试**：
+- 房间测试覆盖：换边后的回合门控、跨局限制跟着队伍走、录入胜负、先到 4 胜后拒绝 `next-game`、读取旧房间数据的迁移。
+- online 套件更新。
+- `npm run dev` 下用两个浏览器窗口实测：换边之后，双方的英雄池限制正确。在实施记录里写明实测步骤。
+- 跑 `npm run test:room`、`npm run test:parity`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## D1 联机回看已完成对局（只读）
+
+**现状**：联机时点击局数标签会被拦下，玩家看不到前几局。
+
+**规则**：
+
+- 新增本地变量 `viewGameIndex`。联机时点击已完成的局，只切换本地视图，不改动服务器的 `gameIndex`。
+- 回看时英雄池禁用；顶部显示「正在回看第 N 局 · 返回当前局」。
+- 有新的服务器推送时，回看状态保持，不强制跳回当前局。
+- 单机不受影响。
+
+**验收与测试**：online 套件新增用例：回看时不发送任何操作；返回当前局后可以正常操作。跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## D2 联机体验
+
+- **对手掉线**：在线点由绿变灰时，提示「对手已离线，房间保留 24 小时」；重新上线时提示「对手已回到房间」。轮到掉线方时计时继续；如果用户另有要求，再改成暂停。
+- **创建房间限流**：`POST /api/rooms` 按 `CF-Connecting-IP` 每分钟最多 10 次，超出返回 429，前端提示。最简实现：用一个固定名字的 Durable Object 计数，或者用 Workers 的 Rate Limiting 绑定。实施记录里写明选了哪种。
+- **观战标识**：英雄池顶部显示「观战中」，人数显示在房间徽标里。
+- **测试**：限流写进房间测试（把计数逻辑做成纯函数再测）；跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## C1 未核实英雄在评审中保持中性
+
+**问题**：
+- `notImported` 英雄的画像仍然先叠加标签，再套用原型模板，得出差异化的数值，并参与职责、结构和阶段计算。例如刘禅前排 8、控制 7；赵云开团 6.3。相关代码在 `baseMechanics`（`index.html:2910`）、`MANUAL_MECHANIC_TEMPLATES`（`index.html:2952`）、`heroTacticalProfile`（`index.html:3277`）。
+- 覆盖测试（`tests/suites.js` 中的 coverage 套件）只检查元数据。
+
+**规则**：
+
+- `notImported` 英雄的机制数值字段一律使用中性值（与 `MECHANIC_NEUTRAL_FIELDS` 的中性值一致）；标签和模板只能影响分路可用性，不能影响数值。
+- 由模板展开的 `verified` 画像标记 `source:"template"`。报告中涉及这类数值时，措辞写「模板先验」，不写成已核实的事实。
+- 新增测试：任取 3 名 `notImported` 英雄组成阵容，其机制数值全部等于中性值；把其中一名换成另一名 `notImported` 英雄，评审分数不变。
+- A3 修好的测试必须继续通过；如果因为本批的预期变化需要调整，在实施记录里写明依据。
+
+**测试**：`npm run test:coverage`、`npm run test:evaluation`、`npm run test:ownership`、`npm run test:phase`、`npm run test:probability`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## C2 职业数据按赛事/版本分别衰减
+
+**问题**：
+- `PATCH_CONTEXT.evaluatedAt` 固定为 2026-07-13，但部分数据截至 7 月 20–21 日（`index.html:2365`）。
+- 多赛事数据先合并计数再衰减，旧赛季与新赛季被当作同样新鲜。
+- `previousPatchWeight/currentPatchWeight` 只是声明了，计算中没有用到。
+
+**规则**：
+
+- `evaluatedAt` 改为数据窗口的结束日期（2026-07-21），或从 `KPL_RECENT_WINDOW.end` 读取，不再写死另一个日期。
+- 先对每个赛事分别按自己的结束日期计算 `recencyWeight`；`effectiveAt` 之前的版本再乘 `previousPatchWeight`；最后才汇总。
+- 新增测试：同一英雄胜率相同、只是赛事时间不同时，越近的赛事权重越大；把某赛事的结束日期挪到 `effectiveAt` 之前后，其权重按 `previousPatchWeight` 降低。
+- `npm run data:pro:check` 照常通过。
+
+**测试**：`npm run test:coverage`、`npm run test:evaluation`、`npm run test:probability`，最后跑 `npm test`。
+
+**实施记录**：（待填）
+
+---
+
+## 不在本计划内（另行决定）
+
+- AI 赛后复盘、有限英雄池玩法：见 `docs/ROADMAP.md` 第二、四节，等 B 组完成后再排。
+- 部署：由用户执行 `npm run deploy`。首次部署会创建 Durable Objects；部署后在 ROADMAP 记下提交号与 Worker 版本号。
+- 真机验收：两台手机联机对打一局，覆盖横竖屏、刷新重连和真实头像。
