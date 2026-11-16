@@ -1656,6 +1656,7 @@ function normalizeState(raw){
   return next;
 }
 function save(){
+  if(typeof online!=="undefined" && online) return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
@@ -1733,6 +1734,7 @@ function heroStatus(hero){
 /* ===== 交互 ===== */
 function clearPendingHero(){ pendingHero=null; }
 function selectHero(hero){
+  if(!onlineCanAct()) return toast(onlineWaitReason()||"现在不能操作。");
   const status=heroStatus(hero);
   if(status.disabled) return toast(`${hero.name} 不可用：${status.reason}`);
   if(pendingHero===hero.name){
@@ -1812,6 +1814,12 @@ function pickHero(hero){
   clearPendingHero();
   const status = heroStatus(hero);
   if(status.disabled) return toast(`${hero.name} 不可用：${status.reason}`);
+  if(online){
+    if(!onlineCanAct()) return toast(onlineWaitReason()||"现在不能操作。");
+    onlineSend({type:"act",hero:hero.name,version:online.room.version,actionId:onlineActionId()});
+    render();
+    return;
+  }
 
   if(editingBan){
     const {team,slot,oldHero}=editingBan;
@@ -1846,6 +1854,7 @@ function pickHero(hero){
 }
 function startBanReplacement(team,slot){
   clearPendingHero();
+  if(online) return toast("联机对局不能直接改 Ban，可以申请撤销。");
   const oldHero=currentGame()[team].bans[slot];
   if(!oldHero) return;
   if(editingBan && editingBan.team===team && editingBan.slot===slot){
@@ -1858,6 +1867,7 @@ function teamPicksLocked(team, g=currentGame()){
   return g[team].picks.length===5 && g[team].picks.every(p=>p?.hero);
 }
 function openLaneAssignment(team, pickIndex){
+  if(online && team!==online.seat) return toast(online.seat==="spectator"?"观战者不能分配位置。":"只能为本队分配位置。");
   const g=currentGame();
   if(!teamPicksLocked(team,g)) return toast("请先选满本队五名英雄，再分配位置。");
   const pick=g[team].picks[pickIndex];
@@ -1886,6 +1896,10 @@ function openLaneAssignment(team, pickIndex){
 function setPickLane(team,pickIndex,lane){
   const g=currentGame();
   if(!teamPicksLocked(team,g) || !LANE_MAP[lane]) return false;
+  if(online){
+    if(team!==online.seat) return false;
+    return onlineSend({type:"lane",team,pickIndex,lane,actionId:onlineActionId()});
+  }
   const pick=g[team].picks[pickIndex];
   if(!pick?.hero) return false;
   const oldLane=pick.lane;
@@ -1901,6 +1915,10 @@ function clearPickLane(team,pickIndex){
   const g=currentGame();
   const pick=g[team].picks[pickIndex];
   if(!pick?.hero || !pick.lane) return false;
+  if(online){
+    if(team!==online.seat) return false;
+    return onlineSend({type:"lane",team,pickIndex,lane:null,actionId:onlineActionId()});
+  }
   pushUndo();
   pick.lane=null;
   g.history.push({text:`${teamLabel(team)} 清除 ${pick.hero} 的位置`});
@@ -1926,6 +1944,15 @@ function undo(){
   if(editingBan){
     editingBan=null;render();toast("已取消重选 Ban。");return;
   }
+  if(online){
+    if(!onlineIsPlayer()) return toast("观战者不能撤销。");
+    const pending=online.room?.pendingUndo;
+    if(pending?.by===online.seat) return onlineSend({type:"undo-respond",accept:false});
+    if(pending) return onlinePromptUndo();
+    if(!online.room?.canUndo) return toast("没有可以撤销的操作。");
+    onlineSend({type:"undo-request"});
+    return toast("已向对方发送撤销申请。");
+  }
   if(undoStack.length){
     state = normalizeState(JSON.parse(undoStack.pop()));
     save();
@@ -1937,6 +1964,13 @@ function undo(){
 }
 function nextGame(){
   const g=currentGame();
+  if(online){
+    if(!onlineIsPlayer()) return toast("观战者不能切换对局。");
+    if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
+    if(!g.complete) return toast("联机对局需要完成本局 BP 后才能进入下一局。");
+    onlineSend({type:"next-game",version:online.room.version,actionId:onlineActionId()});
+    return;
+  }
   if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
   if(!g.complete){
     return askConfirm({
@@ -1959,6 +1993,7 @@ function goToNextGame(){
   save();render();
 }
 function resetAll(){
+  if(online) return toast("请先离开联机房间再重置。");
   askConfirm({
     title:"重置整个 BO7？",
     message:"所有对局的 Ban/Pick 记录都会清空，这个操作不可撤销。",
@@ -1973,6 +2008,7 @@ function resetAll(){
   });
 }
 function setGameIndex(i){
+  if(online){ if(i!==state.gameIndex) toast("联机对局按顺序进行，由房间统一切换。"); return; }
   if(i!==state.gameIndex) undoStack=[];
   state.gameIndex=i; editingBan=null;clearPendingHero(); save(); render();
 }
@@ -2003,6 +2039,8 @@ function render(){
   renderTabs();
   renderStep();
   renderTimeline();
+  renderOnline();
+  renderTurnTimer();
   renderTeam("blue", $("#blueTeam"));
   renderTeam("red", $("#redTeam"));
   renderHeroHall();
@@ -2018,6 +2056,9 @@ function renderHeroHall(){
   const action=editingBan || step?.type==="ban" ? "禁用英雄" : "选择英雄";
   const sideName=team ? teamLabel(team) : "本局";
   prompt.textContent=step || editingBan ? `${sideName}正在${action}` : "本局 BP 已完成";
+  const waitReason=onlineWaitReason();
+  if(online && step) prompt.textContent=waitReason ? waitReason : `轮到你${action}`;
+  $(".pool")?.classList.toggle("waiting",Boolean(online && waitReason));
 
   const hero=heroByName(pendingHero);
   if(!hero){
@@ -2116,7 +2157,7 @@ function renderTeam(team, root){
         <div class="sideBadge">${isBlue?"蓝":"红"}</div>
         <div>
           <h2 class="teamTitle">${escapeText(teamLabel(team))}</h2>
-          <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}</p>
+          <p class="teamSub">${isBlue?"Blue Side":"Red Side"} · 已用英雄 ${usedBefore.size}${online&&online.seat===team?`<span class="seatTag">你</span>`:""}${online&&online.room&&!online.room.seats?.[team]?" · 等待加入":online&&online.room?.seats?.[team]&&!online.room.seats[team].online?" · 离线":""}</p>
         </div>
       </div>
       <div class="teamTools">
@@ -2128,6 +2169,7 @@ function renderTeam(team, root){
     <div class="pickGrid">${Array.from({length:5},(_,i)=>pickSlot(team,i)).join("")}</div>
   `;
   root.querySelector("[data-edit]").onclick=()=>{
+    if(online && team!==online.seat) return toast("只能修改本队名称。");
     openModal(`<h2>修改队伍名</h2>
       <p>输入新的队伍名称。</p>
       <input class="search" id="teamNameInput" maxlength="18" value="${escapeText(teamLabel(team))}" />
@@ -2135,6 +2177,7 @@ function renderTeam(team, root){
     $("#saveTeamName").onclick=()=>{
       const val=$("#teamNameInput").value.trim();
       if(!val) return toast("队伍名不能为空。");
+      if(online){ safeStorageSet(ONLINE_NAME_KEY,val.slice(0,18)); onlineSend({type:"rename",name:val.slice(0,18)}); closeModal(); return; }
       state.teams[team==="blue"?"blueName":"redName"]=val.slice(0,18);
       save();closeModal();render();toast("队伍名已更新。");
     };
@@ -4467,6 +4510,288 @@ window.runBpRuleAndLaneTests=function(){
   console.table(results);return report;
 };
 
+/* ===== 联机对战 =====
+   房间状态以服务器为准：联机时 state 由服务器推送覆盖，本地操作改为发送请求。
+   进入房间前备份单机进度，离开后原样恢复；联机期间不写 localStorage 存档。 */
+const ONLINE_CLIENT_KEY="wzry-bp-online-client";
+const ONLINE_NAME_KEY="wzry-bp-online-name";
+const ONLINE_TURN_OPTIONS=[{value:0,label:"不限时"},{value:30,label:"30 秒"},{value:45,label:"45 秒"},{value:60,label:"60 秒"}];
+let online=null;
+let onlineTimerHandle=null;
+let onlineUndoPromptKey="";
+
+function safeStorageGet(key){ try{ return localStorage.getItem(key); }catch{ return null; } }
+function safeStorageSet(key,value){ try{ localStorage.setItem(key,value); }catch{} }
+function onlineClientId(){
+  let id=safeStorageGet(ONLINE_CLIENT_KEY);
+  if(!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)){
+    const bytes=new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    id=[...bytes].map(b=>b.toString(36).padStart(2,"0")).join("").slice(0,24);
+    safeStorageSet(ONLINE_CLIENT_KEY,id);
+  }
+  return id;
+}
+function onlineAvailable(){ return location.protocol==="http:" || location.protocol==="https:"; }
+function isOnline(){ return Boolean(online); }
+function onlineIsPlayer(){ return online && (online.seat==="blue" || online.seat==="red"); }
+function onlineBothSeated(){ return Boolean(online?.room?.seats?.blue && online?.room?.seats?.red); }
+function onlineCanAct(){
+  if(!online) return true;
+  const step=currentStep();
+  return Boolean(online.connected && onlineIsPlayer() && onlineBothSeated() && step && step.team===online.seat && !online.room?.pendingUndo);
+}
+function onlineWaitReason(){
+  if(!online) return "";
+  if(!online.connected) return "正在连接房间…";
+  if(online.seat==="spectator") return "观战中";
+  if(!onlineBothSeated()) return "等待对手加入";
+  if(online.room?.pendingUndo) return "撤销申请待回复";
+  const step=currentStep();
+  if(!step) return "本局 BP 已完成";
+  if(step.team!==online.seat) return `等待 ${teamLabel(step.team)} ${step.type==="ban"?"禁用":"选择"}`;
+  return "";
+}
+function onlineInviteUrl(code=online?.code){
+  const url=new URL(location.href);
+  url.search="";url.hash="";
+  url.searchParams.set("room",code);
+  return url.href;
+}
+function onlineSend(payload){
+  if(!online?.ws || online.ws.readyState!==1){ toast("与房间的连接已断开，正在重连…"); return false; }
+  online.ws.send(JSON.stringify(payload));
+  return true;
+}
+function onlineActionId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+
+function onlineApplyRoom(room){
+  if(!online || !room) return;
+  online.room=room;
+  online.clockSkew=Number(room.serverNow||Date.now())-Date.now();
+  state=normalizeState(JSON.parse(JSON.stringify(room.state)));
+  undoStack=[];
+  editingBan=null;
+  render();
+  onlinePromptUndo();
+}
+function onlinePromptUndo(){
+  const pending=online?.room?.pendingUndo;
+  const key=pending ? `${online.room.version}:${pending.by}` : "";
+  if(key===onlineUndoPromptKey) return;
+  onlineUndoPromptKey=key;
+  if(!pending || !onlineIsPlayer() || pending.by===online.seat) return;
+  askConfirm({
+    title:"对方申请撤销上一步",
+    message:`${teamLabel(pending.by)} 想撤销上一步操作。同意后，最近一次 Ban/Pick 会被收回。`,
+    confirmText:"同意撤销",
+    onConfirm:()=>onlineSend({type:"undo-respond",accept:true})
+  });
+  // 关闭弹窗（取消）即视为拒绝。
+  const cancel=$("#closeModal");
+  if(cancel){ cancel.textContent="拒绝"; cancel.onclick=()=>{ closeModal(); onlineSend({type:"undo-respond",accept:false}); }; }
+}
+
+function onlineConnect({code,seat="auto",name,socketFactory}){
+  // socketFactory 只在 ?test=1 下由测试注入，用来替换真实 WebSocket。
+  const makeSocket=TEST_MODE && socketFactory ? socketFactory : null;
+  if(!makeSocket && !onlineAvailable()){ toast("联机需要通过网站地址打开（不能直接双击本地文件）。"); return; }
+  if(!online){
+    online={code,seat:null,ws:null,room:null,connected:false,clockSkew:0,retry:0,closed:false,
+      localBackup:{state:JSON.parse(JSON.stringify(state)),undoStack:[...undoStack]},wantSeat:seat,name,makeSocket};
+  }
+  online.code=code;online.wantSeat=seat;online.name=name;online.closed=false;
+  const proto=location.protocol==="https:"?"wss:":"ws:";
+  const wsUrl=`${proto}//${location.host}/api/rooms/${encodeURIComponent(code)}/ws`;
+  const ws=online.makeSocket ? online.makeSocket(wsUrl) : new WebSocket(wsUrl);
+  online.ws=ws;
+  ws.onopen=()=>{
+    if(online?.ws!==ws) return;
+    online.retry=0;
+    ws.send(JSON.stringify({type:"join",clientId:onlineClientId(),seat:online.seat||online.wantSeat,name:online.name}));
+  };
+  ws.onmessage=event=>{
+    if(online?.ws!==ws) return;
+    let msg;
+    try{ msg=JSON.parse(event.data); }catch{ return; }
+    if(msg.type==="welcome"){
+      online.seat=msg.seat;online.connected=true;
+      if(!TEST_MODE) history.replaceState(null,"",onlineInviteUrl(code));
+      render();
+      toast(msg.seat==="spectator"?`已进入房间 ${code}（观战）`:`已进入房间 ${code}，你是${msg.seat==="blue"?"蓝方":"红方"}`);
+    }else if(msg.type==="state"){
+      onlineApplyRoom(msg.room);
+      if(msg.event) toast(msg.event);
+    }else if(msg.type==="error"){
+      if(msg.room) onlineApplyRoom(msg.room);
+      if(msg.code==="replaced" || msg.code==="room-gone"){ online.closed=true; }
+      if(!online.seat && (msg.code==="seat-taken" || msg.code==="bad-seat")){ online.closed=true; leaveOnline(false); }
+      toast(msg.message||"操作失败");
+    }
+  };
+  ws.onclose=event=>{
+    if(online?.ws!==ws) return;
+    online.connected=false;
+    render();
+    if(online.closed || event.code===4404 || event.code===4001){
+      if(event.code===4404) toast("房间不存在或已过期。");
+      return;
+    }
+    const delay=Math.min(10000,1000*2**online.retry++);
+    clearTimeout(online.reconnectTimer);
+    online.reconnectTimer=setTimeout(()=>{ if(online && !online.closed) onlineConnect({code,seat:online.seat||online.wantSeat,name:online.name}); },delay);
+  };
+  clearInterval(online.pingTimer);
+  online.pingTimer=setInterval(()=>{ if(online?.ws?.readyState===1) online.ws.send('{"type":"ping"}'); },25000);
+  startOnlineTimer();
+}
+function leaveOnline(showToast=true){
+  if(!online) return;
+  const backup=online.localBackup;
+  online.closed=true;
+  clearTimeout(online.reconnectTimer);
+  clearInterval(online.pingTimer);
+  try{ online.ws?.close(1000,"leave"); }catch{}
+  online=null;
+  onlineUndoPromptKey="";
+  state=normalizeState(backup.state);
+  undoStack=backup.undoStack;
+  editingBan=null;clearPendingHero();
+  if(!TEST_MODE){
+    const url=new URL(location.href);
+    url.searchParams.delete("room");
+    history.replaceState(null,"",url.href);
+  }
+  render();
+  if(showToast) toast("已离开房间，恢复单机进度。");
+}
+
+async function createOnlineRoom({turnSeconds,seat,name}){
+  try{
+    const res=await fetch("/api/rooms",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({turnSeconds})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok || !data.code) throw new Error(data.error||`HTTP ${res.status}`);
+    closeModal();
+    onlineConnect({code:data.code,seat,name});
+  }catch(e){
+    toast("创建房间失败："+e.message);
+  }
+}
+function normalizeRoomCode(text){
+  const raw=String(text||"").trim();
+  const fromUrl=raw.match(/[?&]room=([A-Za-z0-9]{6})/);
+  return (fromUrl?fromUrl[1]:raw).toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
+}
+
+function openOnlinePanel(prefillCode=""){
+  if(online) return openRoomPanel();
+  if(!onlineAvailable()){
+    openModal(`<h2>联机对战</h2>
+      <p>联机需要服务器。请打开部署后的网站地址，或在项目目录运行 <span class="kbd">npm run dev</span> 后访问本地地址。</p>
+      <p>直接双击打开的本地文件只支持单机模拟。</p>
+      <div class="modalActions"><button id="closeModal">知道了</button></div>`);
+    $("#closeModal").onclick=closeModal;
+    return;
+  }
+  const savedName=safeStorageGet(ONLINE_NAME_KEY)||"";
+  let turnSeconds=0,seat="blue";
+  openModal(`<h2>联机对战</h2>
+    <p>和好友各控制一方完成 BO7 全局 BP。房间由服务器裁决回合与英雄可用性，撤销需要对方同意。</p>
+    <label class="onlineName">你的队名
+      <input class="search" id="onlineName" maxlength="18" placeholder="例如：AG超玩会" value="${escapeText(savedName)}" />
+    </label>
+    <div class="onlineGrid">
+      <section class="onlineCard">
+        <h3>创建房间</h3>
+        <p>创建后把邀请链接发给对手。</p>
+        <label>我方执
+          <div class="segmented" id="seatPick"><button data-seat="blue" class="on">蓝方</button><button data-seat="red">红方</button></div>
+        </label>
+        <label>每步限时（超时：Ban 作废，Pick 随机）
+          <div class="segmented" id="turnPick">${ONLINE_TURN_OPTIONS.map(o=>`<button data-sec="${o.value}" class="${o.value===0?"on":""}">${o.label}</button>`).join("")}</div>
+        </label>
+        <button class="primary" id="createRoomBtn">创建房间</button>
+      </section>
+      <section class="onlineCard">
+        <h3>加入房间</h3>
+        <p>输入 6 位房间号或粘贴邀请链接。空位自动入座，满员则观战。</p>
+        <input class="search codeInput" id="joinCode" maxlength="80" placeholder="房间号" value="${escapeText(prefillCode)}" />
+        <button class="blue" id="joinRoomBtn">加入房间</button>
+      </section>
+    </div>
+    <div class="modalActions"><button id="closeModal">取消</button></div>`);
+  const pick=(wrap,attr,set)=>wrap.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    wrap.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));set(b.dataset[attr]);
+  });
+  pick($("#seatPick"),"seat",v=>seat=v);
+  pick($("#turnPick"),"sec",v=>turnSeconds=Number(v));
+  const nameValue=()=>{ const v=$("#onlineName").value.trim().slice(0,18); if(v) safeStorageSet(ONLINE_NAME_KEY,v); return v; };
+  $("#createRoomBtn").onclick=()=>createOnlineRoom({turnSeconds,seat,name:nameValue()});
+  $("#joinRoomBtn").onclick=()=>{
+    const code=normalizeRoomCode($("#joinCode").value);
+    if(code.length!==6) return toast("请输入 6 位房间号。");
+    const name=nameValue();
+    closeModal();
+    onlineConnect({code,seat:"auto",name});
+  };
+  $("#closeModal").onclick=closeModal;
+  $("#onlineName").focus();
+}
+function openRoomPanel(){
+  const room=online.room;
+  const seatLine=s=>{
+    const info=room?.seats?.[s];
+    return `<li>${s==="blue"?"蓝方":"红方"}：${info?`${escapeText(info.name)}（${info.online?"在线":"离线"}）`:"空位"}${online.seat===s?" · 你":""}</li>`;
+  };
+  openModal(`<h2>房间 ${escapeText(online.code)}</h2>
+    <p>${online.seat==="spectator"?"你正在观战。":"把链接发给对手，对方打开后自动入座。"}</p>
+    <div class="inviteBox"><input class="search" id="inviteUrl" readonly value="${escapeText(onlineInviteUrl())}" /><button id="copyInvite" class="primary">复制链接</button></div>
+    <ul>${seatLine("blue")}${seatLine("red")}<li>观战：${room?.spectators||0} 人</li><li>每步限时：${room?.settings?.turnSeconds?room.settings.turnSeconds+" 秒":"不限时"}</li></ul>
+    <div class="modalActions"><button id="leaveRoom" class="danger">离开房间</button><button id="closeModal">关闭</button></div>`);
+  $("#copyInvite").onclick=()=>copyText($("#inviteUrl").value,"邀请链接已复制。");
+  $("#leaveRoom").onclick=()=>{ closeModal(); leaveOnline(); };
+  $("#closeModal").onclick=closeModal;
+}
+async function copyText(text,okMessage){
+  try{
+    await navigator.clipboard.writeText(text);
+    toast(okMessage);
+  }catch{
+    toast("复制失败，请手动选择文字复制。");
+  }
+}
+
+function renderOnline(){
+  const badge=$("#roomBadge"),brand=badge?.closest(".brand"),btn=$("#onlineBtn");
+  if(!badge) return;
+  btn.textContent=online?(online.connected?`房间 ${online.code}`:"重连中…"):"联机对战";
+  btn.classList.toggle("live",Boolean(online));
+  brand.classList.toggle("hasRoom",Boolean(online));
+  $("#undoBtn").textContent=!online?"撤销":online.room?.pendingUndo?.by===online.seat?"取消撤销申请":"申请撤销";
+  if(!online){ badge.hidden=true; badge.innerHTML=""; return; }
+  const room=online.room,seat=s=>{
+    const info=room?.seats?.[s];
+    return `<span class="seatChip ${s}"><i class="dot ${info?.online?"on":""}"></i>${info?escapeText(info.name):"空位"}${online.seat===s?"（你）":""}</span>`;
+  };
+  badge.hidden=false;
+  badge.innerHTML=`<span>房间</span><span class="roomCode">${escapeText(online.code)}</span>${seat("blue")}${seat("red")}${online.seat==="spectator"?`<span class="seatChip">观战</span>`:""}<button id="badgeInvite">邀请</button>`;
+  $("#badgeInvite").onclick=()=>copyText(onlineInviteUrl(),"邀请链接已复制。");
+}
+function startOnlineTimer(){
+  if(onlineTimerHandle) return;
+  onlineTimerHandle=setInterval(renderTurnTimer,250);
+}
+function renderTurnTimer(){
+  const el=$("#turnTimer");
+  if(!el) return;
+  const deadline=online?.room?.deadline;
+  if(!online || !deadline || !currentStep()){ el.hidden=true; return; }
+  const left=Math.max(0,Math.ceil((deadline-(Date.now()+online.clockSkew))/1000));
+  el.hidden=false;
+  el.textContent=`⏱ ${left}s`;
+  el.classList.toggle("urgent",left<=10);
+}
+
 /* ===== Modal / 导入导出 / 贴图 ===== */
 function openModal(html){
   $("#modal").className="modal glass";
@@ -4497,13 +4822,11 @@ function exportState(){
     <p>复制下面 JSON，之后可通过“导入”恢复。</p>
     <textarea id="exportText" readonly>${escapeText(JSON.stringify(data,null,2))}</textarea>
     <div class="modalActions"><button id="copyExport">复制</button><button id="closeModal">关闭</button></div>`);
-  $("#copyExport").onclick=async()=>{
-    await navigator.clipboard.writeText($("#exportText").value).catch(()=>{});
-    toast("已复制。");
-  };
+  $("#copyExport").onclick=()=>copyText($("#exportText").value,"已复制。");
   $("#closeModal").onclick=closeModal;
 }
 function importState(){
+  if(online) return toast("请先离开联机房间再导入。");
   openModal(`<h2>导入 BP 数据</h2>
     <p>粘贴之前导出的 JSON。导入后会覆盖当前模拟进度。</p>
     <textarea id="importText" placeholder="粘贴 JSON 到这里"></textarea>
@@ -4664,6 +4987,7 @@ $("#importBtn").onclick=importState;
 $("#bgmBtn").onclick=toggleBgm;
 $("#bgmSettingsBtn").onclick=bgmSettings;
 $("#assetBtn").onclick=assetSettings;
+$("#onlineBtn").onclick=()=>openOnlinePanel();
 function setMoreMenu(open){
   $("#moreMenu").hidden=!open;
   $("#moreBtn").setAttribute("aria-expanded",String(open));
@@ -4772,7 +5096,12 @@ function installTestApi(){
       state=normalizeState(clone(raw));undoStack=[];editingBan=null;clearPendingHero();save();render();
       return clone(state);
     },
-    undoDepth:()=>undoStack.length
+    undoDepth:()=>undoStack.length,
+    online:{
+      connect:(code,seat,name,socketFactory)=>onlineConnect({code,seat,name,socketFactory}),
+      leave:()=>leaveOnline(false),
+      info:()=>online?clone({code:online.code,seat:online.seat,connected:online.connected,room:online.room}):null
+    }
   });
 }
 
@@ -4780,6 +5109,14 @@ function installTestApi(){
 installTestApi();
 updateBgmButton();
 render();
+(function autoJoinFromLink(){
+  const code=normalizeRoomCode(new URLSearchParams(location.search).get("room"));
+  if(TEST_MODE || code.length!==6 || !onlineAvailable()) return;
+  const name=safeStorageGet(ONLINE_NAME_KEY);
+  // 有队名（之前联机过或刷新页面）直接重连原席位；第一次打开邀请链接先填队名。
+  if(name) onlineConnect({code,seat:"auto",name});
+  else openOnlinePanel(code);
+})();
 </script>
 </body>
 </html>

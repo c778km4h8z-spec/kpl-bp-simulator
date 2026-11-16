@@ -18,6 +18,7 @@
 16. 最近一年 KPL 数据必须使用显式英文—中文英雄映射；别名重复只能记录在 `duplicateRows`，不得重复累加，无法确认的标签写入 `unmatchedLabels` 并保持中性。
 17. 跨赛事职业记录必须保留 `dataWindow`、`sourceIds`、`recentEvents`、版本和样本量；来源未披露或无法确认时，不得把推测写成 `exact`。
 18. 手工机制校准必须记录英雄、战术原型、特殊机制、来源和置信度；模板只能展开统一字段，不能用职业标签直接批量覆盖机制数值。
+19. 修改 BP 流程或英雄名单时，必须同步 `shared/bp-rules.js` 与 `shared/heroes.js`（`npm run sync:heroes`），并运行 `npm run test:parity` 与 `npm run test:room`；联机服务端只信任共享规则，不信任客户端提交的状态。
 
 ## 测试入口
 
@@ -30,5 +31,7 @@
 - 职责所有者与并发冲突：`npm run test:ownership`
 - 时间窗与节奏兑现：`npm run test:phase`
 - 结构倾向与敏感区间：`npm run test:probability`
+- 共享规则对照：`npm run test:parity`
+- 联机房间逻辑：`npm run test:room`
 
 测试说明见 `tests/README.md`。正式页面必须继续保持单 HTML 可运行；测试接口只能在 `?test=1` 下安装。

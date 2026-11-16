@@ -1334,7 +1334,103 @@ async function uiSuite(ctx,suite){
   });
 }
 
-const SUITES={parity:paritySuite,ui:uiSuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
+async function onlineSuite(ctx,suite){
+  // 假 WebSocket：记录发出的消息，测试手动推送服务器消息。
+  function harness(){
+    const sent=[];let socket=null;
+    const factory=url=>{
+      socket={url,readyState:1,sent,send(text){sent.push(JSON.parse(text));},close(){this.readyState=3;}};
+      setTimeout(()=>socket.onopen&&socket.onopen(),0);
+      return socket;
+    };
+    const push=msg=>socket.onmessage({data:JSON.stringify(msg)});
+    return {sent,factory,push,get socket(){return socket;}};
+  }
+  const R=window.KPL_BP_RULES;
+  const room=(state,extra={})=>({code:"ABC234",version:extra.version??1,settings:{turnSeconds:0},seats:{blue:{name:"星辰",online:true},red:{name:"夜雨",online:true}},spectators:0,state,canUndo:true,pendingUndo:null,deadline:null,serverNow:Date.now(),...extra});
+  async function enter(seat="blue",roomState=R.createFreshState({blueName:"星辰",redName:"夜雨"}),extra={}){
+    const h=harness();
+    ctx.api().online.connect("ABC234",seat,seat==="blue"?"星辰":"夜雨",h.factory);
+    await wait(5);
+    h.push({type:"welcome",seat});
+    h.push({type:"state",room:room(roomState,extra)});
+    return h;
+  }
+  await runCase(suite,"进入房间：发送 join，状态以服务器为准，离开后恢复单机进度且不写本地存档",async()=>{
+    ctx.reset();ctx.choose("廉颇");
+    const localBefore=ctx.state(),storedBefore=ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1");
+    const h=await enter("blue");
+    const join=h.sent[0];
+    assertion(join.type==="join"&&join.seat==="blue"&&/^[A-Za-z0-9_-]{8,64}$/.test(join.clientId),"join 消息不正确",JSON.stringify(join));
+    assertion(ctx.state().games[0].blue.bans[0]===null,"联机状态没有覆盖本地状态");
+    assertion(ctx.state().teams.blueName==="星辰","队名未同步");
+    ctx.choose("小乔");
+    ctx.win().save();
+    assertion(ctx.win().localStorage.getItem("wzry-kpl-bp-simulator-v1")===storedBefore,"联机期间写入了单机存档");
+    ctx.api().online.leave();
+    assertion(equal(ctx.state(),localBefore),"离开房间后单机进度没有恢复");
+  });
+  await runCase(suite,"回合：不是自己的回合不能预选也不发送；轮到自己时发送带版本号的 act 且不本地改状态",async()=>{
+    ctx.reset();
+    const h=await enter("red");
+    ctx.selectAndConfirm("小乔");
+    assertion(!h.sent.some(m=>m.type==="act"),"非本方回合发送了操作");
+    ctx.api().online.leave();
+    const h2=await enter("blue");
+    ctx.selectAndConfirm("小乔");
+    const act=h2.sent.find(m=>m.type==="act");
+    assertion(act&&act.hero==="小乔"&&act.version===1&&act.actionId,"act 消息不正确",JSON.stringify(act));
+    assertion(ctx.state().games[0].blue.bans[0]===null,"未等服务器确认就改了本地状态");
+    const next=R.applyHero(ctx.state(),"小乔","blue").state;
+    h2.push({type:"state",room:room(next,{version:2}),event:"星辰 禁用 小乔"});
+    assertion(ctx.state().games[0].blue.bans[0]==="小乔","服务器推送的状态没有生效");
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"联机限制：观战不能操作，不能改 Ban、跳局、导入、重置，未完成不能下一局",async()=>{
+    ctx.reset();
+    const h=await enter("spectator");
+    ctx.selectAndConfirm("小乔");ctx.win().undo();ctx.win().nextGame();
+    assertion(h.sent.length===1,"观战者发出了操作",JSON.stringify(h.sent));
+    ctx.api().online.leave();
+    const h2=await enter("blue");
+    ctx.win().setGameIndex(3);
+    assertion(ctx.state().gameIndex===0,"联机时可以跳局");
+    ctx.win().nextGame();
+    assertion(!h2.sent.some(m=>m.type==="next-game"),"未完成对局发送了下一局");
+    ctx.win().importState();
+    assertion(!ctx.win().document.querySelector("#importText"),"联机时打开了导入");
+    ctx.win().closeModal();
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"撤销：发送申请；对方申请时弹出确认，拒绝发送 accept=false",async()=>{
+    ctx.reset();
+    const h=await enter("blue");
+    ctx.win().undo();
+    assertion(h.sent.some(m=>m.type==="undo-request"),"没有发送撤销申请");
+    h.push({type:"state",room:room(R.createFreshState({blueName:"星辰",redName:"夜雨"}),{version:3,pendingUndo:{by:"red"}})});
+    const doc=ctx.win().document;
+    assertion(doc.querySelector("#modal h2")?.textContent.includes("对方申请撤销"),"没有弹出撤销确认");
+    doc.querySelector("#closeModal").click();
+    const reply=h.sent.find(m=>m.type==="undo-respond");
+    assertion(reply&&reply.accept===false,"拒绝没有发送 accept=false",JSON.stringify(reply));
+    ctx.api().online.leave();
+  });
+  await runCase(suite,"分路：只能给本队分配，发送 lane 消息",async()=>{
+    ctx.reset();
+    let s=R.createFreshState({blueName:"星辰",redName:"夜雨"});
+    while(R.currentStep(s)){const name=R.heroList().map(h=>h.name).find(n=>!R.heroStatus(s,n).disabled);s=R.applyHero(s,name).state;}
+    const h=await enter("red",s);
+    assertion(ctx.win().setPickLane("blue",0,"top")===false,"可以给对方分路");
+    ctx.win().setPickLane("red",0,"top");
+    const lane=h.sent.find(m=>m.type==="lane");
+    assertion(lane&&lane.team==="red"&&lane.pickIndex===0&&lane.lane==="top","lane 消息不正确",JSON.stringify(lane));
+    ctx.win().nextGame();
+    assertion(h.sent.some(m=>m.type==="next-game"&&m.version===1),"完成后没有发送下一局");
+    ctx.api().online.leave();
+  });
+}
+
+const SUITES={parity:paritySuite,ui:uiSuite,online:onlineSuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);
