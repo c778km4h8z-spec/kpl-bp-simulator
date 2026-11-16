@@ -2,7 +2,7 @@
 import {DurableObject} from "cloudflare:workers";
 import {
   createRoom,generateRoomCode,isRoomCode,handleMessage,handleDeadline,
-  isExpired,nextAlarmAt,publicView,migrateRoom,TURN_SECONDS_OPTIONS
+  isExpired,nextAlarmAt,publicView,migrateRoom,allowRoomCreate,TURN_SECONDS_OPTIONS
 } from "./room-core.js";
 
 const MAX_MESSAGE_BYTES=2048;
@@ -19,6 +19,13 @@ export default {
       const body=await request.json().catch(()=>({}));
       const turnSeconds=TURN_SECONDS_OPTIONS.includes(Number(body.turnSeconds))?Number(body.turnSeconds):0;
       const firstSide=body.firstSide==="red"?"red":"blue";
+      const ip=request.headers.get("CF-Connecting-IP")||"local";
+      const limiter=env.ROOMS.get(env.ROOMS.idFromName("create-rate-limit"));
+      const gate=await limiter.fetch("https://room/rate-limit",{method:"POST",headers:{"CF-Connecting-IP":ip}});
+      if(gate.status===429){
+        const denied=await gate.json().catch(()=>({}));
+        return json({error:denied.error||"创建房间过于频繁，请稍后再试。"},429);
+      }
       for(let attempt=0;attempt<5;attempt++){
         const code=generateRoomCode(()=>crypto.getRandomValues(new Uint32Array(1))[0]/2**32);
         const stub=env.ROOMS.get(env.ROOMS.idFromName(code));
@@ -55,6 +62,14 @@ export class BpRoom extends DurableObject {
   async fetch(request){
     const url=new URL(request.url);
     const now=Date.now();
+    if(url.pathname==="/rate-limit"){
+      const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+      const stored=(await this.ctx.storage.get("createHits"))||{};
+      const verdict=allowRoomCreate(stored[ip]||[],now);
+      stored[ip]=verdict.hits;
+      await this.ctx.storage.put("createHits",stored);
+      return json({ok:verdict.ok,error:verdict.ok?null:"创建房间过于频繁，请稍后再试。"},verdict.ok?200:429);
+    }
     if(url.pathname==="/init"){
       if(this.room&&!isExpired(this.room,now)) return json({error:"exists"},409);
       const {code,turnSeconds,firstSide}=await request.json();

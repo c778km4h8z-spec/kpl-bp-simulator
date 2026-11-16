@@ -1,7 +1,7 @@
 // 联机房间纯逻辑测试：node --test tests/room.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createRoom,handleMessage,handleDeadline,publicView,isRoomCode,generateRoomCode,nextAlarmAt,migrateRoom,ROOM_TTL_MS} from "../server/room-core.js";
+import {createRoom,handleMessage,handleDeadline,publicView,isRoomCode,generateRoomCode,nextAlarmAt,migrateRoom,allowRoomCreate,ROOM_TTL_MS} from "../server/room-core.js";
 
 const R=globalThis.KPL_BP_RULES;
 const A={clientId:"client-aaaaaaaa"},B={clientId:"client-bbbbbbbb"},C={clientId:"client-cccccccc"};
@@ -242,6 +242,21 @@ test("换边后回合和跨局限制跟着队伍，四胜拒绝下一局，旧�
   const refused=handleMessage(blocked.room,blocked.a,{type:"next-game",version:blocked.room.version},1);
   assert.equal(refused.error.code,"invalid-state");
   assert.equal(JSON.stringify(blocked.room.state),snapshot);
+});
+
+test("创建房间限流按地址每分钟最多 10 次，计时不读在线标记",()=>{
+  let hits=[];
+  for(let i=0;i<10;i++){
+    const verdict=allowRoomCreate(hits,1000+i);
+    assert.equal(verdict.ok,true);
+    hits=verdict.hits;
+  }
+  assert.equal(allowRoomCreate(hits,2000).ok,false);
+  const later=allowRoomCreate(hits,1000+60*1000);
+  assert.equal(later.ok,true);
+  const ctx=seated(30);
+  assert.ok(ctx.room.deadline);
+  assert.equal(handleDeadline(ctx.room,ctx.room.deadline).changed,true);
 });
 
 test("shared/heroes.js 与 index.html 的英雄名单同步",async()=>{

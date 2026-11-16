@@ -33,7 +33,7 @@
 | B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 已完成 |
 | B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 已完成 |
 | D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 已完成 |
-| D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 待认领 |
+| D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 已完成 |
 | C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 待认领 |
 | C2 | 职业数据按赛事/版本分别衰减 | C1 | grokbot | `grokbot/c2-patch-decay` | 待认领 |
 
@@ -271,7 +271,13 @@
 - **观战标识**：英雄池顶部显示「观战中」，人数显示在房间徽标里。
 - **测试**：限流写进房间测试（把计数逻辑做成纯函数再测）；跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+对手在线点从绿变灰时提示「对手已离线，房间保留 24 小时」，重新在线时提示「对手已回到房间」。掉线不改截止时间，轮到掉线方时计时照旧走完。创建房间限流选了固定名字的 Durable Object `create-rate-limit`（复用现有 `BpRoom`，不新增类），计数逻辑是纯函数 `allowRoomCreate`：同一 `CF-Connecting-IP` 每 60 秒最多 10 次，超出返回 429，前端直接提示「创建房间过于频繁，请稍后再试。」观战者的英雄池顶部显示「观战中」，房间徽标显示「观战 N」。
+
+与计划的差异：没有另加 Workers Rate Limiting 绑定。限流计数放在已有的房间 Durable Object 里，名字固定为 `create-rate-limit`。
+
+测试：房间测试新增限流纯函数，并确认到期仍会执行超时。online 套件新增观战标识和上下线提示。`npm test` 浏览器 136/136 通过，0 失败；Node 154/154 通过，0 失败。
 
 ---
 

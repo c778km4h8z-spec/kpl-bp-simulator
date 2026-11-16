@@ -1668,6 +1668,20 @@ async function onlineSuite(ctx,suite){
     assertion(h.sent.some(m=>m.type==="act"&&m.hero==="小乔"),"返回当前局后没有发送 act");
     ctx.api().online.leave();
   });
+  await runCase(suite,"观战标识和对手上下线提示",async()=>{
+    ctx.reset();
+    const h=await enter("spectator",R.createFreshState({blueName:"星辰",redName:"夜雨"}),{spectators:2});
+    assertion(ctx.win().document.querySelector("#heroHallPrompt").textContent==="观战中","英雄池没有显示观战中");
+    assertion(ctx.win().document.querySelector("#roomBadge").textContent.includes("观战 2"),"徽标没有观战人数");
+    ctx.api().online.leave();
+    const player=await enter("A");
+    const base=R.createFreshState({blueName:"星辰",redName:"夜雨"});
+    player.push({type:"state",room:room(base,{seats:{A:{name:"星辰",online:true},B:{name:"夜雨",online:false}}})});
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("对手已离线，房间保留 24 小时"),"没有提示对手离线");
+    player.push({type:"state",room:room(base,{seats:{A:{name:"星辰",online:true},B:{name:"夜雨",online:true}}})});
+    assertion(ctx.win().document.querySelector("#toast").textContent.includes("对手已回到房间"),"没有提示对手回来");
+    ctx.api().online.leave();
+  });
 }
 
 const SUITES={parity:paritySuite,ui:uiSuite,online:onlineSuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};

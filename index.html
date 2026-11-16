@@ -2300,7 +2300,8 @@ function renderHeroHall(){
   const sideName=team ? teamLabel(team) : "本局";
   prompt.textContent=step || editingBan ? `${sideName}正在${action}` : "本局 BP 已完成";
   const waitReason=onlineWaitReason();
-  if(online && step) prompt.textContent=waitReason ? waitReason : `轮到你${action}`;
+  if(online?.seat==="spectator") prompt.textContent="观战中";
+  else if(online && step) prompt.textContent=waitReason ? waitReason : `轮到你${action}`;
   $(".pool")?.classList.toggle("waiting",Boolean(online && waitReason));
 
   const hero=heroByName(pendingHero);
@@ -4847,12 +4848,17 @@ function onlineActionId(){ return Date.now().toString(36)+Math.random().toString
 
 function onlineApplyRoom(room){
   if(!online || !room) return;
+  const other=online.seat==="A"?"B":online.seat==="B"?"A":null;
+  const previous=other&&online.room?.seats?.[other]?Boolean(online.room.seats[other].online):null;
+  const current=other&&room.seats?.[other]?Boolean(room.seats[other].online):null;
   online.room=room;
   online.clockSkew=Number(room.serverNow||Date.now())-Date.now();
   state=normalizeState(JSON.parse(JSON.stringify(room.state)));
   undoStack=[];
   editingBan=null;
   render();
+  if(previous===true && current===false) toast("对手已离线，房间保留 24 小时");
+  if(previous===false && current===true) toast("对手已回到房间");
   onlinePromptUndo();
 }
 function onlinePromptUndo(){
@@ -4951,6 +4957,7 @@ async function createOnlineRoom({turnSeconds,firstSide,name}){
   try{
     const res=await fetch("/api/rooms",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({turnSeconds,firstSide})});
     const data=await res.json().catch(()=>({}));
+    if(res.status===429){ toast(data.error||"创建房间过于频繁，请稍后再试。"); return; }
     if(!res.ok || !data.code) throw new Error(data.error||`HTTP ${res.status}`);
     closeModal();
     onlineConnect({code:data.code,seat:"A",name});
@@ -5059,7 +5066,7 @@ function renderOnline(){
   const colorText=onlineMyColor()==="blue"?"蓝":onlineMyColor()==="red"?"红":"—";
   const mine=online.seat==="spectator"?"观战中":`你（${online.seat} 队，本局执${colorText}）`;
   badge.hidden=false;
-  badge.innerHTML=`<span>房间</span><span class="roomCode">${escapeText(online.code)}</span>${seat("A")}${seat("B")}<span class="seatChip">${mine}</span><button id="badgeInvite">邀请</button>`;
+  badge.innerHTML=`<span>房间</span><span class="roomCode">${escapeText(online.code)}</span>${seat("A")}${seat("B")}<span class="seatChip">${mine}</span><span class="seatChip">观战 ${room?.spectators||0}</span><button id="badgeInvite">邀请</button>`;
   $("#badgeInvite").onclick=()=>copyText(onlineInviteUrl(),"邀请链接已复制。");
 }
 function startOnlineTimer(){

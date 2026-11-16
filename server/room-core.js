@@ -6,6 +6,12 @@ import "../shared/bp-rules.js";
 const R=globalThis.KPL_BP_RULES;
 
 export const ROOM_TTL_MS=24*60*60*1000;
+export function allowRoomCreate(hits,now,limit=10,windowMs=60*1000){
+  const recent=(Array.isArray(hits)?hits:[]).filter(t=>Number.isFinite(t)&&now-t<windowMs);
+  if(recent.length>=limit) return {ok:false,hits:recent};
+  recent.push(now);
+  return {ok:true,hits:recent};
+}
 export const TURN_SECONDS_OPTIONS=[0,30,45,60];
 export const MAX_UNDO=40;
 const CODE_ALPHABET="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
