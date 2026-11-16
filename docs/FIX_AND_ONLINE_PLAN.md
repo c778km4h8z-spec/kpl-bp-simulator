@@ -32,7 +32,7 @@
 | A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 已完成 |
 | B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 已完成 |
 | B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 已完成 |
-| D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 待认领 |
+| D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 已完成 |
 | D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 待认领 |
 | C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 待认领 |
 | C2 | 职业数据按赛事/版本分别衰减 | C1 | grokbot | `grokbot/c2-patch-decay` | 待认领 |
@@ -254,7 +254,13 @@
 
 **验收与测试**：online 套件新增用例：回看时不发送任何操作；返回当前局后可以正常操作。跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+联机增加本地 `viewGameIndex`。点击已完成的其他局只切换本地画面，不改服务器的 `gameIndex`，也不发送选人、撤销或下一局。顶部显示「正在回看第 N 局 · 返回当前局」，英雄池全部禁用。点当前局或这行字回到正在进行的局。服务器再推送状态时保留回看。单机点局数仍直接切换。离开房间时清掉回看。
+
+与计划的差异：没有。回看时胜负、分路和改名也不发送。
+
+测试：online 套件新增「回看已完成的局不发送操作，返回当前局后可以操作」。`npm test` 浏览器 135/135 通过，0 失败；Node 152/152 通过，0 失败。
 
 ---
 

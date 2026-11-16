@@ -1805,7 +1805,11 @@ function save(){
 }
 
 /* ===== 状态计算 ===== */
-function currentGame(){ return state.games[state.gameIndex]; }
+let viewGameIndex=null;
+function reviewing(){
+  return Boolean(online && Number.isInteger(viewGameIndex) && viewGameIndex!==state.gameIndex && state.games[viewGameIndex]?.complete);
+}
+function currentGame(){ return state.games[reviewing()?viewGameIndex:state.gameIndex]; }
 function currentSteps(){ return currentGame().mode === "peak" ? PEAK_STEPS : NORMAL_STEPS; }
 function currentStep(){
   const g=currentGame();
@@ -1891,6 +1895,7 @@ function heroStatus(hero){
 /* ===== 交互 ===== */
 function clearPendingHero(){ pendingHero=null; }
 function selectHero(hero){
+  if(reviewing()) return toast("正在回看，请先返回当前局。");
   if(!onlineCanAct()) return toast(onlineWaitReason()||"现在不能操作。");
   const status=heroStatus(hero);
   if(status.disabled) return toast(`${hero.name} 不可用：${status.reason}`);
@@ -2024,6 +2029,7 @@ function teamPicksLocked(team, g=currentGame()){
   return g[team].picks.length===5 && g[team].picks.every(p=>p?.hero);
 }
 function openLaneAssignment(team, pickIndex){
+  if(reviewing()) return toast("正在回看，请先返回当前局。");
   if(online && team!==onlineMyColor()) return toast(online.seat==="spectator"?"观战者不能分配位置。":"只能为本队分配位置。");
   const g=currentGame();
   if(!teamPicksLocked(team,g)) return toast("请先选满本队五名英雄，再分配位置。");
@@ -2053,6 +2059,7 @@ function openLaneAssignment(team, pickIndex){
 function setPickLane(team,pickIndex,lane){
   const g=currentGame();
   if(!teamPicksLocked(team,g) || !LANE_MAP[lane]) return false;
+  if(reviewing()) return false;
   if(online){
     if(team!==onlineMyColor()) return false;
     return onlineSend({type:"lane",team,pickIndex,lane,actionId:onlineActionId()});
@@ -2102,6 +2109,7 @@ function undo(){
     editingBan=null;render();toast("已取消重选 Ban。");return;
   }
   if(online){
+    if(reviewing()) return toast("正在回看，请先返回当前局。");
     if(!onlineIsPlayer()) return toast("观战者不能撤销。");
     const pending=online.room?.pendingUndo;
     if(pending?.by===online.seat) return onlineSend({type:"undo-respond",accept:false});
@@ -2122,6 +2130,7 @@ function undo(){
 function nextGame(){
   const g=currentGame();
   if(online){
+    if(reviewing()) return toast("正在回看，请先返回当前局。");
     if(!onlineIsPlayer()) return toast("观战者不能切换对局。");
     if(state.gameIndex>=6) return toast("已经是 BO7 最后一局。");
     if(!g.complete) return toast("联机对局需要完成本局 BP 后才能进入下一局。");
@@ -2211,7 +2220,14 @@ function resetAll(){
 }
 function setGameIndex(i){
   if(!Number.isInteger(i)||i<0||i>=state.games.length) return;
+  if(online && state.games[i].complete && i!==state.gameIndex){
+    viewGameIndex=i;
+    editingBan=null;clearPendingHero();
+    render();
+    return;
+  }
   if(i===state.gameIndex){
+    viewGameIndex=null;
     editingBan=null;clearPendingHero();save();render();
     return;
   }
@@ -2230,6 +2246,7 @@ function teamLabel(color){
 }
 function setSeriesWinner(teamId){
   if(teamId!=="A"&&teamId!=="B") return;
+  if(reviewing()) return toast("正在回看，请先返回当前局。");
   const g=currentGame();
   if(!g.complete) return toast("请先完成本局 BP。");
   if(online){
@@ -2330,7 +2347,7 @@ function renderTabs(){
     const block=seriesEntryBlock(i);
     const locked=earlier!==-1||Boolean(block);
     const b=document.createElement("button");
-    b.className="tab"+(i===state.gameIndex?" active":"")+(g.complete?" done":"")+(locked?" locked":"");
+    b.className="tab"+(i===(reviewing()?viewGameIndex:state.gameIndex)?" active":"")+(g.complete?" done":"")+(locked?" locked":"");
     b.textContent = i===6 ? "G7巅峰" : "G"+(i+1);
     if(locked){
       b.title=earlier!==-1?`请先完成第 ${earlier+1} 局`:block.message;
@@ -2344,6 +2361,12 @@ function renderStep(){
   const step=currentStep();
   const g=currentGame();
   const box=$("#nowStep");
+  if(reviewing()){
+    box.innerHTML=`<button id="returnLive" class="pill">正在回看第 ${viewGameIndex+1} 局 · 返回当前局</button>`;
+    $("#returnLive").onclick=()=>{ viewGameIndex=null; clearPendingHero(); render(); };
+    animatePhaseChange(box);
+    return;
+  }
   if(editingBan){
     box.innerHTML=`<span class="pill">第 ${state.gameIndex+1} 局</span><span class="pill ${editingBan.team==="blue"?"blueSide":"redSide"}">${escapeText(teamLabel(editingBan.team))}</span><span>正在重选 Ban ${editingBan.slot+1}</span><span class="pill">原：${escapeText(editingBan.oldHero)}</span>`;
     animatePhaseChange(box);
@@ -2513,7 +2536,7 @@ function renderHeroGrid(){
   grid.innerHTML="";
   const frag=document.createDocumentFragment();
   heroes.forEach(h=>{
-    const st=heroStatus(h);
+    const st=reviewing()?{disabled:true,reason:"正在回看"}:heroStatus(h);
     const card=document.createElement("div");
     card.className="heroCard"+(st.disabled?" disabled":"")+(pendingHero===h.name?" selected":"");
     card.dataset.hero=h.name;
@@ -4793,11 +4816,13 @@ function onlineIsPlayer(){ return online && (online.seat==="A" || online.seat===
 function onlineBothSeated(){ return Boolean(online?.room?.seats?.A && online?.room?.seats?.B); }
 function onlineCanAct(){
   if(!online) return true;
+  if(reviewing()) return false;
   const step=currentStep();
   return Boolean(online.connected && onlineIsPlayer() && onlineBothSeated() && step && step.team===onlineMyColor() && !online.room?.pendingUndo);
 }
 function onlineWaitReason(){
   if(!online) return "";
+  if(reviewing()) return "正在回看，请先返回当前局。";
   if(!online.connected) return "正在连接房间…";
   if(online.seat==="spectator") return "观战中";
   if(!onlineBothSeated()) return "等待对手加入";
@@ -4908,6 +4933,7 @@ function leaveOnline(showToast=true){
   clearInterval(online.pingTimer);
   try{ online.ws?.close(1000,"leave"); }catch{}
   online=null;
+  viewGameIndex=null;
   onlineUndoPromptKey="";
   state=normalizeState(backup.state);
   undoStack=backup.undoStack;

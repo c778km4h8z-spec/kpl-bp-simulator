@@ -1640,6 +1640,34 @@ async function onlineSuite(ctx,suite){
     assertion(h.sent.some(m=>m.type==="next-game"&&m.version===1),"完成后没有发送下一局");
     ctx.api().online.leave();
   });
+  await runCase(suite,"回看已完成的局不发送操作，返回当前局后可以操作",async()=>{
+    ctx.reset();
+    const s=R.createFreshState({blueName:"星辰",redName:"夜雨"});
+    s.gameIndex=1;
+    s.games[0].stepIndex=20;
+    s.games[0].complete=true;
+    s.games[0].winner="A";
+    s.games[0].blue.picks[0]={hero:"廉颇",lane:"top"};
+    const h=await enter("A",s);
+    const before=h.sent.length;
+    ctx.win().document.querySelectorAll("#gameTabs .tab")[0].click();
+    assertion(ctx.win().document.querySelector("#nowStep").textContent.includes("正在回看第 1 局 · 返回当前局"),"没有回看提示");
+    assertion(ctx.win().document.querySelector("#blueTeam").textContent.includes("廉颇"),"回看没有显示已完成的局");
+    ctx.selectAndConfirm("小乔");
+    ctx.win().undo();
+    ctx.win().nextGame();
+    assertion(h.sent.length===before,"回看时发送了操作",JSON.stringify(h.sent.slice(before)));
+    const pushed=JSON.parse(JSON.stringify(s));
+    pushed.games[0].history.push({text:"服务器同步了一条记录"});
+    h.push({type:"state",room:room(pushed,{version:2}),event:"星辰 禁用 小乔"});
+    assertion(ctx.win().document.querySelector("#nowStep").textContent.includes("正在回看第 1 局"),"新推送打断了回看");
+    assertion(ctx.win().document.querySelector("#blueTeam").textContent.includes("廉颇"),"新推送后回看内容丢了");
+    ctx.win().document.querySelector("#returnLive").click();
+    assertion(!ctx.win().document.querySelector("#nowStep").textContent.includes("正在回看"),"没有回到当前局");
+    ctx.selectAndConfirm("小乔");
+    assertion(h.sent.some(m=>m.type==="act"&&m.hero==="小乔"),"返回当前局后没有发送 act");
+    ctx.api().online.leave();
+  });
 }
 
 const SUITES={parity:paritySuite,ui:uiSuite,online:onlineSuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
