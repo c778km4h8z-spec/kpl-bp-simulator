@@ -589,6 +589,26 @@ async function bugBashSuite(ctx,suite){
     ctx.frame.style.width="1440px";ctx.frame.style.height="900px";
   });
 
+  await runCase(suite,"本地保存失败时提示一次且 BP 继续推进",()=>{
+    ctx.reset();
+    const win=ctx.win(),proto=Object.getPrototypeOf(win.localStorage),originalSet=proto.setItem,originalToast=win.toast,notices=[];
+    win.toast=msg=>{ notices.push(msg); originalToast(msg); };
+    proto.setItem=function(){ throw new Error("quota"); };
+    try{
+      assertion(win.save()===false,"保存失败时没有返回 false");
+      ctx.choose("廉颇");
+      assertion(ctx.state().games[0].stepIndex===1&&ctx.state().games[0].blue.bans[0]==="廉颇","保存失败后 Ban 没有推进");
+      ctx.choose("小乔");
+      assertion(ctx.state().games[0].stepIndex===2,"第二次操作没有推进");
+      const warnings=notices.filter(msg=>msg.includes("本地保存失败，刷新后可能丢失进度，建议先导出"));
+      assertion(warnings.length===1,"保存失败没有提示，或同一会话提示了多次",warnings.join("|"));
+      assertion(ctx.api().errors().length===0,"保存失败导致页面报错",JSON.stringify(ctx.api().errors()));
+    }finally{
+      proto.setItem=originalSet;
+      win.toast=originalToast;
+    }
+  });
+
   await runCase(suite,"损坏的本地存档会另存并重新开始",async()=>{
     const raw='{"version":3,"gameIndex":0,"games":[{"stepIndex":0.5}]}';
     ctx.win().localStorage.setItem("wzry-kpl-bp-simulator-v1",raw);

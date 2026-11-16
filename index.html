@@ -1568,8 +1568,8 @@ let query = "";
 let editingBan = null;
 let pendingHero = null;
 let lastAnimatedPhaseKey = "";
-let imageMode = TEST_MODE ? "placeholder" : localStorage.getItem("wzry-bp-image-mode") || "remote"; // placeholder | local | remote
-let customAssetPattern = localStorage.getItem("wzry-bp-asset-pattern") || "assets/hero/{name}.png";
+let imageMode = TEST_MODE ? "placeholder" : safeStorageGet("wzry-bp-image-mode") || "remote"; // placeholder | local | remote
+let customAssetPattern = safeStorageGet("wzry-bp-asset-pattern") || "assets/hero/{name}.png";
 
 const $ = (sel)=>document.querySelector(sel);
 
@@ -1756,9 +1756,19 @@ function validateState(raw){
   }
   return {ok:errors.length===0,errors};
 }
+let saveFailureNotified=false;
 function save(){
-  if(typeof online!=="undefined" && online) return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if(typeof online!=="undefined" && online) return true;
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  }catch(e){
+    if(!saveFailureNotified){
+      saveFailureNotified=true;
+      toast("本地保存失败，刷新后可能丢失进度，建议先导出");
+    }
+    return false;
+  }
 }
 
 /* ===== 状态计算 ===== */
@@ -4347,7 +4357,7 @@ window.runGlobalBpRuleTests=function(){
     lastAnimatedPhaseKey,
     imageMode,
     customAssetPattern,
-    storage:typeof localStorage!=="undefined" ? localStorage.getItem(STORAGE_KEY) : null
+    storage:typeof localStorage!=="undefined" ? safeStorageGet(STORAGE_KEY) : null
   };
   const results=[];
   const high=heroByName("高渐离");
@@ -4452,8 +4462,10 @@ window.runGlobalBpRuleTests=function(){
     imageMode=saved.imageMode;
     customAssetPattern=saved.customAssetPattern;
     if(typeof localStorage!=="undefined"){
-      if(saved.storage===null) localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY,saved.storage);
+      try{
+        if(saved.storage===null) localStorage.removeItem(STORAGE_KEY);
+        else localStorage.setItem(STORAGE_KEY,saved.storage);
+      }catch(e){}
     }
     render();
   }
@@ -4557,7 +4569,7 @@ window.runPositionMatrixTests=function(){
 window.runBpRuleAndLaneTests=function(){
   const saved={
     state:JSON.parse(JSON.stringify(state)),undoStack:JSON.parse(JSON.stringify(undoStack)),editingBan,pendingHero,
-    activeFilter,query,lastAnimatedPhaseKey,storage:localStorage.getItem(STORAGE_KEY)
+    activeFilter,query,lastAnimatedPhaseKey,storage:safeStorageGet(STORAGE_KEY)
   };
   const results=[];
   const assert=(name,passed,detail="")=>results.push({name,passed:Boolean(passed),detail:detail||(!passed?"未满足断言":"")});
@@ -4624,7 +4636,7 @@ window.runBpRuleAndLaneTests=function(){
   }finally{
     state=normalizeState(saved.state);undoStack=saved.undoStack;editingBan=saved.editingBan;pendingHero=saved.pendingHero;
     activeFilter=saved.activeFilter;query=saved.query;lastAnimatedPhaseKey=saved.lastAnimatedPhaseKey;
-    if(saved.storage===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,saved.storage);
+    try{ if(saved.storage===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,saved.storage); }catch(e){}
     render();
   }
   const report={passed:results.filter(item=>item.passed).length,total:results.length,failed:results.filter(item=>!item.passed),results};
@@ -4993,8 +5005,8 @@ function assetSettings(){
   $("#modeRemote").onclick=()=>{imageMode="remote"; toast("已选远程模式，点保存生效。");};
   $("#saveAsset").onclick=()=>{
     customAssetPattern=$("#assetPattern").value.trim() || "assets/hero/{name}.png";
-    localStorage.setItem("wzry-bp-image-mode", imageMode);
-    localStorage.setItem("wzry-bp-asset-pattern", customAssetPattern);
+    safeStorageSet("wzry-bp-image-mode", imageMode);
+    safeStorageSet("wzry-bp-asset-pattern", customAssetPattern);
     closeModal();render();toast("贴图设置已保存。");
   };
   $("#closeModal").onclick=closeModal;
@@ -5008,7 +5020,7 @@ const BGM_TRACKS={
 let bgmTrack="spring";
 let bgmAudio=null;
 let bgmPlaying=false;
-let bgmVolume=Math.max(0,Math.min(1,Number(localStorage.getItem("wzry-bp-bgm-volume")||.32)));
+let bgmVolume=Math.max(0,Math.min(1,Number(safeStorageGet("wzry-bp-bgm-volume")||.32)));
 function ensureBgmAudio(){
   if(bgmAudio) return bgmAudio;
   const track=BGM_TRACKS[bgmTrack];
@@ -5082,7 +5094,7 @@ function bgmSettings(){
     bgmVolume=Number(e.target.value)/100;
     $("#bgmVolumeText").textContent=e.target.value+"%";
     if(bgmAudio) bgmAudio.volume=bgmVolume;
-    localStorage.setItem("wzry-bp-bgm-volume",String(bgmVolume));
+    safeStorageSet("wzry-bp-bgm-volume",String(bgmVolume));
   });
   $("#bgmPlayInModal").onclick=async()=>{ await toggleBgm(); $("#bgmPlayInModal").textContent=bgmPlaying?"暂停音乐":"播放音乐"; };
   $("#closeModal").onclick=closeModal;
@@ -5124,7 +5136,7 @@ $("#moreMenu").addEventListener("click",()=>setMoreMenu(false));
 document.addEventListener("click",e=>{ if(!e.target.closest?.(".moreWrap")) setMoreMenu(false); });
 $("#imageToggleBtn").onclick=()=>{
   imageMode = imageMode==="placeholder" ? "local" : imageMode==="local" ? "remote" : "placeholder";
-  localStorage.setItem("wzry-bp-image-mode", imageMode);
+  safeStorageSet("wzry-bp-image-mode", imageMode);
   render();
 };
 $("#modalBack").addEventListener("click", e=>{ if(e.target.id==="modalBack") closeModal(); });

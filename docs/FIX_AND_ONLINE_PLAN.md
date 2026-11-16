@@ -29,7 +29,7 @@
 | A3 | 查清 3 项失败测试 | — | grokbot | `grokbot/a3-failing-tests` | 已完成 |
 | A1 | 单机按顺序推进，消除跳局重复选用 | — | grokbot | `grokbot/a1-series-order` | 已完成 |
 | A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 已完成 |
-| A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 待认领 |
+| A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 已完成 |
 | B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 待认领 |
 | B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 待认领 |
 | D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 待认领 |
@@ -161,7 +161,11 @@
 - 新增回归测试：把 `localStorage.setItem` 换成会抛错的函数，然后执行一次 Ban；断言出现提示、BP 状态照常推进、页面不报错。
 - 跑 `npm run test:bugbash`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+`save()` 捕获 `localStorage.setItem` 的异常，失败返回 `false`，成功或联机跳过返回 `true`。同一会话只提示一次「本地保存失败，刷新后可能丢失进度，建议先导出」。读取异常仍由 A2 的 `loadState` 捕获，不会白屏。图片模式、贴图路径、音量改用已有的 `safeStorageGet/Set`；联机 clientId 和队名本来就在用它们。内置手工测试恢复存档时的写入也包进 try/catch。
+
+测试：`npm run test:bugbash` 浏览器 11/11；`npm test` 浏览器 131/131，Node 147/147，失败 0。联机协议不变。
 
 ---
 
