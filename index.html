@@ -1118,6 +1118,266 @@ body::after{
   .team.turnActive,.team.turnActive::after,.heroHallHeader::after,.previewHintMark,.previewAvatar,.previewInfo,.confirmHero::after,.heroCard,.heroCard .avatar,.heroCard.selected .avatar::after,.toast.show{animation:none!important;transition-duration:.01ms!important}
 }
 
+
+/* ========================================================================== */
+/* v4 · 对弈界面：更清楚的回合、BP 进程条、精简操作区、手机优先的英雄池         */
+/* ========================================================================== */
+:root{
+  --ink:#F4F6FB;
+  --ink-soft:rgba(226,233,245,.72);
+  --ink-faint:rgba(206,218,236,.46);
+  --edge:rgba(160,188,224,.16);
+  --edge-strong:rgba(160,188,224,.30);
+  --gold-soft:rgba(233,204,130,.18);
+  --blue-glow:rgba(82,167,255,.42);
+  --red-glow:rgba(255,100,120,.42);
+  --r-sm:6px;
+  --r-md:10px;
+}
+.app{grid-template-rows:auto minmax(0,1fr)}
+.topbar{grid-template-columns:minmax(220px,.8fr) minmax(420px,1.35fr) minmax(330px,1fr)}
+
+/* 品牌区：标题更克制，联机时显示房间信息 */
+.brand{gap:12px;flex-wrap:wrap;align-content:center}
+.brand h1{font-size:17px;letter-spacing:.4px}
+.brand p{font-size:11.5px;color:var(--ink-faint)}
+.roomBadge{
+  flex:1 1 100%;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:6px 8px;
+  border:1px solid var(--gold-soft);
+  border-radius:var(--r-sm);
+  background:rgba(3,9,20,.45);
+  font-size:12px;color:var(--ink-soft);
+}
+.roomBadge[hidden]{display:none}
+.roomBadge .roomCode{font:800 14px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:2px;color:#FFE7AA}
+.roomBadge .seatChip{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:99px;border:1px solid var(--edge)}
+.roomBadge .seatChip.blue{border-color:rgba(82,167,255,.45)}
+.roomBadge .seatChip.red{border-color:rgba(255,100,120,.45)}
+.roomBadge .dot{width:7px;height:7px;border-radius:50%;background:#6B7486}
+.roomBadge .dot.on{background:#52D790;box-shadow:0 0 8px rgba(82,215,144,.8)}
+.roomBadge button{padding:3px 8px;font-size:11.5px;border-radius:var(--r-sm)}
+
+/* 中央状态：局数、当前行动、BP 进程条 */
+.status{display:grid;align-content:center;gap:7px;padding:10px 14px}
+.game-tabs{margin-bottom:0}
+.tab{border-radius:var(--r-sm)}
+.now{font-size:15px;min-height:28px}
+.bpTimeline{
+  display:flex;justify-content:safe center;align-items:center;gap:3px;flex-wrap:nowrap;
+  overflow-x:auto;scrollbar-width:none;padding:2px 2px 1px;
+}
+.bpTimeline::-webkit-scrollbar{display:none}
+.tl{
+  flex:0 0 auto;
+  min-width:22px;height:22px;padding:0 3px;
+  display:grid;place-items:center;
+  border-radius:4px;
+  font-size:10.5px;font-weight:800;line-height:1;
+  color:var(--ink-faint);
+  border:1px solid var(--edge);
+  background:rgba(4,10,22,.55);
+  transition:background .25s ease,border-color .25s ease,transform .25s ease;
+}
+.tl.phaseStart{margin-left:7px}
+.tl.blue{border-bottom:2px solid rgba(82,167,255,.75)}
+.tl.red{border-bottom:2px solid rgba(255,100,120,.75)}
+.tl.ban.done{color:#FFC9CF;background:rgba(120,30,45,.45);text-decoration:line-through;text-decoration-color:rgba(255,120,135,.6)}
+.tl.pick.done.blue{color:#D7ECFF;background:rgba(38,95,160,.55)}
+.tl.pick.done.red{color:#FFE0E4;background:rgba(150,40,62,.55)}
+.tl.skipped{text-decoration:none;opacity:.6}
+.tl.now{
+  color:#1E1608;border-color:#FFE3A0;
+  background:linear-gradient(180deg,#FFE9AE,#D7A84F);
+  transform:translateY(-1px) scale(1.12);
+  box-shadow:0 0 12px rgba(233,204,130,.55);
+}
+
+/* 操作区：主操作一排，其余收进“更多” */
+.actions{display:grid;align-content:center;justify-items:end;gap:7px}
+.actionMain,.actionSub{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.actions button{border-radius:var(--r-sm)}
+.actionMain button{padding:8px 12px;font-weight:700}
+.actionSub button{padding:6px 10px;font-size:12px;color:var(--ink-soft)}
+.onlineBtn{
+  border-color:rgba(82,215,144,.55)!important;
+  background:linear-gradient(180deg,rgba(82,215,144,.30),rgba(82,215,144,.08))!important;
+}
+.onlineBtn.live{color:#DFFFEF}
+.moreWrap{position:relative}
+.moreMenu{
+  position:absolute;right:0;top:calc(100% + 6px);z-index:40;
+  min-width:150px;padding:6px;
+  display:grid;gap:4px;
+  border-radius:var(--r-md);
+  background:rgba(8,15,30,.96)!important;
+}
+.moreMenu[hidden]{display:none}
+.moreMenu button{text-align:left;width:100%;border-color:transparent;background:transparent}
+.moreMenu button:hover{background:rgba(255,255,255,.08)}
+
+/* 队伍：Ban 显示被划掉的头像，Pick 头像更大 */
+.team{gap:10px}
+.banSlot{height:56px;border-radius:var(--r-sm)}
+.banSlot.filled .miniHero{width:100%;height:100%;border-radius:0;filter:grayscale(.9) brightness(.62)}
+.banSlot.filled .miniHero img{width:100%;height:100%;object-fit:cover}
+.banSlot.filled::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(135deg,transparent calc(50% - 1px),rgba(255,92,110,.92) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px));
+}
+.banSlot.skipped{border-style:dashed;opacity:.55}
+.banSlot.skipped small{font-size:10.5px}
+.pickSlot{min-height:72px;border-radius:var(--r-sm);grid-template-columns:56px 1fr auto}
+.pickSlot .miniHero{width:56px;height:56px;border-radius:var(--r-sm)}
+.pickSlot .miniHero img{width:100%;height:100%;object-fit:cover}
+.pickedInfo strong{font-size:14.5px;letter-spacing:.3px}
+.pickedInfo span{font-size:12px;color:var(--ink-soft)}
+.pickSlot.currentAction,.banSlot.currentAction{
+  outline:0;
+  border-color:#F3D68A!important;
+  box-shadow:inset 0 0 0 1px rgba(243,214,138,.85),0 0 0 3px rgba(238,200,121,.14),0 0 22px rgba(238,200,121,.22);
+}
+/* 行动方：更柔和的呼吸，不抢英雄池注意力 */
+.team.turnActive{animation:none}
+.team.blue.turnActive{box-shadow:0 18px 56px rgba(0,0,0,.40),inset 0 0 0 1px rgba(110,180,255,.55),inset 30px 0 60px -40px var(--blue-glow)}
+.team.red.turnActive{box-shadow:0 18px 56px rgba(0,0,0,.40),inset 0 0 0 1px rgba(255,130,145,.55),inset -30px 0 60px -40px var(--red-glow)}
+.teamSub .seatTag{margin-left:4px;padding:1px 6px;border-radius:99px;font-size:10.5px;color:#DFFFEF;background:rgba(82,215,144,.22);border:1px solid rgba(82,215,144,.5)}
+
+.status::before,.status::after{display:none}
+.teamTools button{white-space:nowrap;padding:6px 10px}
+.turnBadge{white-space:nowrap}
+.teamSub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teamName{min-width:0}
+.teamName > div{min-width:0}
+.banSlot .cross{inset:3px 3px auto auto;width:16px;height:16px;font-size:11px;opacity:0;transition:opacity .15s ease}
+.banSlot:hover .cross,.banSlot .cross:focus-visible{opacity:1}
+@media (hover:none){.banSlot .cross{opacity:.85}}
+
+.team{grid-template-columns:minmax(0,1fr)}
+.team.red .pickSlot{grid-template-columns:auto 1fr 56px}
+
+/* 英雄池：计时器与“等待对手”状态 */
+.hallHeading{grid-auto-flow:row}
+.turnTimer{
+  justify-self:start;
+  display:inline-flex;align-items:center;gap:6px;
+  margin-top:3px;padding:2px 9px;
+  border-radius:99px;
+  font:800 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:#FFE9B0;background:rgba(233,204,130,.12);border:1px solid rgba(233,204,130,.35);
+}
+.turnTimer[hidden]{display:none}
+.turnTimer.urgent{color:#FFD3D8;background:rgba(255,100,120,.16);border-color:rgba(255,100,120,.55);animation:timerPulse 1s ease-in-out infinite}
+.pool.waiting .heroGrid{opacity:.62;filter:saturate(.75)}
+.pool.waiting .heroCard{cursor:not-allowed}
+@keyframes timerPulse{50%{transform:scale(1.06)}}
+
+/* 键盘可达：英雄卡片可以 Tab 聚焦 */
+.heroCard:focus-visible{outline:2px solid #FFE3A0;outline-offset:2px}
+button:focus-visible{outline:2px solid #FFE3A0;outline-offset:2px}
+
+/* 联机弹窗 */
+.onlineGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.onlineCard{border:1px solid var(--edge-strong);border-radius:var(--r-md);padding:14px;background:rgba(0,0,0,.18);display:grid;gap:10px;align-content:start}
+.onlineCard h3{margin:0;font-size:15px}
+.onlineCard p{margin:0;color:var(--ink-soft);font-size:12.5px}
+.onlineCard label{display:grid;gap:5px;font-size:12px;color:var(--ink-soft)}
+.segmented{display:flex;gap:6px;flex-wrap:wrap}
+.segmented button{flex:1 1 auto;padding:7px 8px;border-radius:var(--r-sm);font-size:12.5px}
+.segmented button.on{color:#1E1608;border-color:transparent;background:linear-gradient(180deg,#FFE6A3,#D0A24C);font-weight:800}
+.inviteBox{display:flex;gap:6px;align-items:center}
+.inviteBox input{flex:1;min-width:0}
+.codeInput{text-transform:uppercase;letter-spacing:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+@media (max-width:1380px){
+  .topbar{grid-template-columns:minmax(200px,.72fr) minmax(400px,1.3fr) minmax(300px,1fr)}
+  .tl{min-width:20px;height:20px;font-size:10px}
+}
+@media (max-width:1050px){
+  .topbar{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+  .actions{justify-items:center}
+  .actionMain,.actionSub{justify-content:center}
+}
+
+/* 手机：顶栏压缩为一屏内的状态条；双方阵容收成两条横排；英雄池占满剩余高度 */
+@media (max-width:680px){
+  body{overflow:auto}
+  .app{padding:6px;gap:6px;height:auto;min-height:100dvh}
+  .topbar{grid-template-columns:1fr;gap:6px}
+  .brand{min-height:0;padding:8px 10px;justify-content:flex-start;text-align:left}
+  .brand .logo{width:28px;height:28px;border-radius:8px}
+  .brand h1{font-size:14px}
+  .brand p{display:none}
+  .status{min-height:0;padding:8px}
+  .game-tabs{overflow-x:auto;justify-content:flex-start;flex-wrap:nowrap;scrollbar-width:none}
+  .game-tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;padding:5px 9px;font-size:12px}
+  .now{gap:6px;font-size:13px;flex-wrap:wrap}
+  .now .pill{padding:3px 7px;font-size:11px}
+  .bpTimeline{justify-content:flex-start}
+  .tl{min-width:19px;height:19px;font-size:9.5px}
+  .tl.phaseStart{margin-left:4px}
+  .actions{min-height:0;padding:7px;gap:5px}
+  .actionMain button{padding:7px 9px;font-size:12.5px}
+  .actionSub button{padding:5px 8px}
+  .main{grid-template-columns:1fr 1fr;grid-template-areas:"blue red" "pool pool";gap:6px}
+  .team{min-height:0;padding:8px 6px;gap:6px}
+  .teamHeader{min-height:0;padding-bottom:5px}
+  .teamTools button{display:none}
+  .turnBadge{padding:3px 6px;font-size:10px}
+  .sideBadge{width:24px;height:24px;font-size:11px}
+  .teamTitle{font-size:13px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .teamSub{font-size:10px}
+  .bans{gap:3px}
+  .banSlot{height:30px}
+  .banSlot small{font-size:9px}
+  .banSlot .cross{display:none}
+  .pickGrid{grid-template-rows:none;grid-template-columns:repeat(5,1fr);gap:3px}
+  .pickSlot{min-height:0;padding:2px;grid-template-columns:1fr;gap:2px;text-align:center}
+  .pickSlot .miniHero,.pickSlot .laneDot{width:100%;height:auto;aspect-ratio:1;grid-column:1!important;grid-row:1!important;font-size:11px}
+  .pickSlot .pickedInfo,.pickSlot .laneText{grid-column:1!important;grid-row:2!important;text-align:center!important}
+  .pickedInfo strong,.laneText strong{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pickedInfo span,.laneText span,.pickSlot .slotIndex{display:none}
+  .pool{height:calc(100dvh - 24px);min-height:420px}
+  .onlineGrid{grid-template-columns:1fr}
+  /* 收紧：无房间时隐藏品牌行；状态条只留关键信息；操作并为一组 */
+  .brand:not(.hasRoom){display:none}
+  .brand.hasRoom h1,.brand.hasRoom .logo{display:none}
+  .brand.hasRoom{padding:6px}
+  .roomBadge{padding:4px 6px}
+  .now .pill:first-child,.now .pill:last-child{display:none}
+  .actions{display:flex;flex-wrap:wrap;justify-content:center}
+  .actionMain,.actionSub{display:contents}
+  .musicMore{display:none}
+  .main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .team{overflow:hidden}
+  .teamSub{display:none}
+  .team.red .sideBadge,.team.blue .sideBadge{display:none}
+  .teamHeader{gap:4px}
+  .banSlot small{font-size:0}
+  .banSlot small::after{content:"禁";font-size:10px;opacity:.7}
+  .banSlot.skipped small::after{content:"空"}
+  .banSlot .miniHero .heroTinyName{font-size:10px}
+  .pickSlot .laneText{display:none}
+  .pickSlot .laneDot{font-size:10px;border-radius:4px}
+  .pickSlot .miniHero .heroTinyName{font-size:11px;line-height:1.1;text-align:center}
+  .pickSlot .miniHero{display:grid;place-items:center;overflow:hidden}
+  .hallEyebrow,.heroPreview.empty{display:none}
+  .heroHallHeader{padding:6px 8px}
+  .searchRow{grid-template-columns:1fr auto}
+  .searchRow .search{grid-column:auto}
+  #imageToggleBtn{display:none}
+  .heroGrid{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+  .heroCard{min-height:96px;padding:3px}
+  .avatar{min-height:66px}
+  .heroName{min-height:22px;font-size:11.5px}
+  .reason{font-size:9px;padding:2px}
+  .heroCard.selected::after{font-size:8px;padding:1px 3px}
+}
+@media (prefers-reduced-motion:reduce){
+  .tl,.turnTimer.urgent{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
@@ -1127,24 +1387,36 @@ body::after{
       <div class="logo"></div>
       <div>
         <h1>王者荣耀 KPL BP 模拟器</h1>
-        <p>全局 BP / BO7 / 巅峰对决 / 五分路 / Chrome 单文件版</p>
+        <p>全局 BP · BO7 · 巅峰对决 · 五分路</p>
       </div>
+      <div class="roomBadge" id="roomBadge" hidden></div>
     </section>
 
     <section class="status glass">
       <div class="game-tabs" id="gameTabs"></div>
       <div class="now" id="nowStep"></div>
+      <div class="bpTimeline" id="bpTimeline" aria-label="本局 BP 进程"></div>
     </section>
 
     <section class="actions glass">
-      <button id="undoBtn">撤销</button>
-      <button id="nextGameBtn" class="primary">进入下一局</button>
-      <button id="evaluateBtn" class="blue">赛训评审</button>
-      <button id="exportBtn">导出</button>
-      <button id="importBtn">导入</button>
-      <span class="musicControls"><button id="bgmBtn" title="播放或暂停BP背景音乐">♪ 音乐：关</button><button id="bgmSettingsBtn" class="musicMore" title="音乐设置">▾</button></span>
-      <button id="assetBtn">贴图设置</button>
-      <button id="resetBtn" class="danger">重置</button>
+      <div class="actionMain">
+        <button id="undoBtn" title="撤销上一步（Ctrl/⌘+Z）">撤销</button>
+        <button id="nextGameBtn" class="primary">进入下一局</button>
+        <button id="evaluateBtn" class="blue">赛训评审</button>
+        <button id="onlineBtn" class="onlineBtn">联机对战</button>
+      </div>
+      <div class="actionSub">
+        <span class="musicControls"><button id="bgmBtn" title="播放或暂停BP背景音乐">♪ 音乐：关</button><button id="bgmSettingsBtn" class="musicMore" title="音乐设置">▾</button></span>
+        <div class="moreWrap">
+          <button id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">更多 ▾</button>
+          <div class="moreMenu glass" id="moreMenu" role="menu" hidden>
+            <button id="exportBtn" role="menuitem">导出存档</button>
+            <button id="importBtn" role="menuitem">导入存档</button>
+            <button id="assetBtn" role="menuitem">贴图设置</button>
+            <button id="resetBtn" class="danger" role="menuitem">重置 BO7</button>
+          </div>
+        </div>
+      </div>
     </section>
   </header>
 
@@ -1156,6 +1428,7 @@ body::after{
         <div class="hallHeading">
           <span class="hallEyebrow">英雄选择大厅</span>
           <strong id="heroHallPrompt">正在载入英雄池…</strong>
+          <span class="turnTimer" id="turnTimer" hidden></span>
         </div>
         <div class="heroPreview empty" id="heroPreview" aria-live="polite"></div>
       </div>
@@ -1729,6 +2002,7 @@ function render(){
   if(pending && heroStatus(pending).disabled) clearPendingHero();
   renderTabs();
   renderStep();
+  renderTimeline();
   renderTeam("blue", $("#blueTeam"));
   renderTeam("red", $("#redTeam"));
   renderHeroHall();
@@ -1810,6 +2084,25 @@ function renderStep(){
     <span class="pill">${g.mode==="peak"?"无Ban / 英雄可重复":"5Ban / 5Pick"}</span>`;
   animatePhaseChange(box);
 }
+function renderTimeline(){
+  const wrap=$("#bpTimeline");
+  if(!wrap) return;
+  const g=currentGame(),steps=currentSteps();
+  wrap.innerHTML=steps.map((st,i)=>{
+    const hero=st.type==="ban" ? g[st.team].bans[st.slot] : g[st.team].picks[st.slot]?.hero;
+    const done=g.complete || i<g.stepIndex;
+    const now=!g.complete && !editingBan && i===g.stepIndex;
+    const phaseStart=i>0 && (steps[i-1].type!==st.type || (g.mode==="peak" && steps[i-1].team!==st.team));
+    const label=hero ? shortName(hero) : done ? "空" : st.type==="ban" ? "B" : "P";
+    const cls=`tl ${st.team} ${st.type}${done?" done":""}${now?" now":""}${phaseStart?" phaseStart":""}${done&&!hero?" skipped":""}`;
+    return `<span class="${cls}" title="${escapeText(st.label+(hero?" · "+hero:done?" · 空":""))}">${escapeText(label)}</span>`;
+  }).join("");
+}
+function banStepPassed(team,slot,g=currentGame()){
+  if(g.complete) return true;
+  const index=currentSteps().findIndex(st=>st.type==="ban"&&st.team===team&&st.slot===slot);
+  return index>=0 && index<g.stepIndex;
+}
 function renderTeam(team, root){
   const g=currentGame();
   const isBlue=team==="blue";
@@ -1862,7 +2155,10 @@ function renderTeam(team, root){
 function banSlot(team,name,i){
   const step=currentStep();
   const current=editingBan ? editingBan.team===team && editingBan.slot===i : step && step.type==="ban" && step.team===team && step.slot===i;
-  if(!name) return `<div class="banSlot ${current?"currentAction":""}"><small>${current?"现在 Ban":"Ban"} ${i+1}</small></div>`;
+  if(!name){
+    if(!current && banStepPassed(team,i)) return `<div class="banSlot skipped"><small>空 Ban</small></div>`;
+    return `<div class="banSlot ${current?"currentAction":""}"><small>${current?"现在 Ban":"Ban"} ${i+1}</small></div>`;
+  }
   const h=heroByName(name);
   return `<div class="banSlot filled ${current?"currentAction":""}">${miniHero(h)}<button class="cross" data-reban-slot="${i}" title="重新选择 Ban ${i+1}">×</button></div>`;
 }
@@ -1915,6 +2211,7 @@ function renderFilters(){
 }
 function renderHeroGrid(){
   const grid=$("#heroGrid");
+  const focusedHero=document.activeElement?.closest?.(".heroCard")?.dataset.hero;
   const q=query.trim().toLowerCase();
   let heroes = HEROES.filter(h=>{
     const text = h.name.toLowerCase();
@@ -1937,7 +2234,16 @@ function renderHeroGrid(){
     card.title = `${h.name}${st.disabled?" · "+st.reason:""}`;
     card.setAttribute("role","button");
     card.setAttribute("aria-pressed",String(pendingHero===h.name));
+    card.setAttribute("aria-disabled",String(st.disabled));
+    card.tabIndex=st.disabled ? -1 : 0;
     card.onclick=()=>selectHero(h);
+    card.onkeydown=e=>{
+      if(e.key!=="Enter" && e.key!==" ") return;
+      e.preventDefault();
+      // 已预选的英雄再按 Enter 直接确认，键盘也能完整完成一次 BP。
+      if(pendingHero===h.name && e.key==="Enter") confirmHeroSelection();
+      else selectHero(h);
+    };
 
     const src=heroImageSrc(h);
     const avatar = document.createElement("div");
@@ -1958,6 +2264,10 @@ function renderHeroGrid(){
     frag.appendChild(card);
   });
   grid.appendChild(frag);
+  if(focusedHero){
+    const card=[...grid.querySelectorAll(".heroCard")].find(el=>el.dataset.hero===focusedHero);
+    (card && card.tabIndex>=0 ? card : grid.querySelector('.heroCard[tabindex="0"]'))?.focus({preventScroll:true});
+  }
 }
 function heroImageSrc(h){
   if(!h) return "";
@@ -4354,6 +4664,13 @@ $("#importBtn").onclick=importState;
 $("#bgmBtn").onclick=toggleBgm;
 $("#bgmSettingsBtn").onclick=bgmSettings;
 $("#assetBtn").onclick=assetSettings;
+function setMoreMenu(open){
+  $("#moreMenu").hidden=!open;
+  $("#moreBtn").setAttribute("aria-expanded",String(open));
+}
+$("#moreBtn").onclick=e=>{ e.stopPropagation(); setMoreMenu($("#moreMenu").hidden); };
+$("#moreMenu").addEventListener("click",()=>setMoreMenu(false));
+document.addEventListener("click",e=>{ if(!e.target.closest?.(".moreWrap")) setMoreMenu(false); });
 $("#imageToggleBtn").onclick=()=>{
   imageMode = imageMode==="placeholder" ? "local" : imageMode==="local" ? "remote" : "placeholder";
   localStorage.setItem("wzry-bp-image-mode", imageMode);
@@ -4362,14 +4679,15 @@ $("#imageToggleBtn").onclick=()=>{
 $("#modalBack").addEventListener("click", e=>{ if(e.target.id==="modalBack") closeModal(); });
 document.addEventListener("keydown", e=>{
   const z = (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="z";
-  if(z){ e.preventDefault(); undo(); }
+  const typing = e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable]");
+  if(z && !typing){ e.preventDefault(); undo(); }
   if(e.key==="Escape" && pendingHero){
     clearPendingHero();
     renderHeroHall();
     renderHeroGrid();
     return;
   }
-  if(e.key==="Escape") closeModal();
+  if(e.key==="Escape"){ setMoreMenu(false); closeModal(); }
 });
 
 function installTestApi(){

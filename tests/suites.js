@@ -1283,7 +1283,58 @@ async function paritySuite(ctx,suite){
   });
 }
 
-const SUITES={parity:paritySuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
+async function uiSuite(ctx,suite){
+  const key=(el,k,extra={})=>el.dispatchEvent(new (ctx.win().KeyboardEvent)("keydown",{key:k,bubbles:true,cancelable:true,...extra}));
+  await runCase(suite,"BP 进程条与当前步骤同步",async()=>{
+    ctx.reset();
+    const doc=ctx.win().document;
+    let chips=[...doc.querySelectorAll("#bpTimeline .tl")];
+    assertion(chips.length===20,"普通局进程条应有 20 格",String(chips.length));
+    assertion(chips[0].classList.contains("now"),"第一格未标记为当前");
+    ctx.choose("廉颇");
+    chips=[...doc.querySelectorAll("#bpTimeline .tl")];
+    assertion(chips[0].classList.contains("done")&&chips[0].textContent==="廉颇","已完成格未显示英雄");
+    assertion(chips[1].classList.contains("now"),"当前格未前进");
+  });
+  await runCase(suite,"键盘：Enter 预选、再按 Enter 确认，焦点保留在英雄卡上",async()=>{
+    ctx.reset();
+    const doc=ctx.win().document;
+    const card=doc.querySelector('#heroGrid .heroCard[data-hero="小乔"]');
+    assertion(card.tabIndex===0,"可选英雄卡不可聚焦");
+    card.focus();
+    key(card,"Enter");
+    assertion(ctx.api().uiState().pendingHero==="小乔","Enter 未预选");
+    const again=doc.querySelector('#heroGrid .heroCard[data-hero="小乔"]');
+    assertion(doc.activeElement===again,"重新渲染后焦点丢失");
+    key(again,"Enter");
+    assertion(ctx.state().games[0].blue.bans[0]==="小乔","再次 Enter 未确认 Ban");
+    const used=doc.querySelector('#heroGrid .heroCard[data-hero="小乔"]');
+    assertion(used.tabIndex===-1&&used.getAttribute("aria-disabled")==="true","已禁用英雄仍可聚焦");
+  });
+  await runCase(suite,"在输入框里按 Ctrl+Z 不会撤销 BP",async()=>{
+    ctx.reset();
+    ctx.choose("廉颇");
+    const input=ctx.win().document.querySelector("#searchInput");
+    key(input,"z",{ctrlKey:true});
+    assertion(ctx.state().games[0].blue.bans[0]==="廉颇","输入框中的 Ctrl+Z 撤销了 BP");
+    key(ctx.win().document.body,"z",{ctrlKey:true});
+    assertion(ctx.state().games[0].blue.bans[0]===null,"页面上的 Ctrl+Z 没有撤销");
+  });
+  await runCase(suite,"更多菜单：打开、点击外部关闭、菜单项仍可用",async()=>{
+    const doc=ctx.win().document,menu=doc.querySelector("#moreMenu");
+    doc.querySelector("#moreBtn").click();
+    assertion(!menu.hidden,"菜单未打开");
+    doc.body.click();
+    assertion(menu.hidden,"点击外部未关闭");
+    doc.querySelector("#moreBtn").click();
+    doc.querySelector("#exportBtn").click();
+    assertion(menu.hidden,"点菜单项后未关闭");
+    assertion(doc.querySelector("#exportText"),"导出未打开");
+    ctx.win().closeModal();
+  });
+}
+
+const SUITES={parity:paritySuite,ui:uiSuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);
