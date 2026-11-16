@@ -1214,7 +1214,76 @@ async function legacySuite(ctx,suite){
   }
 }
 
-const SUITES={bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
+
+async function paritySuite(ctx,suite){
+  const R=window.KPL_BP_RULES;
+  const strip=state=>({gameIndex:state.gameIndex,games:state.games.map(g=>({stepIndex:g.stepIndex,complete:g.complete,blue:g.blue,red:g.red,history:g.history}))});
+  await runCase(suite,"共享规则的英雄名单与步骤和页面一致",async()=>{
+    assertion(R,"shared/bp-rules.js 未加载");
+    const defs=ctx.defs();
+    const pageHeroes=defs.heroes.map(h=>h.family?{name:h.name,family:h.family}:{name:h.name});
+    assertion(equal(pageHeroes,R.heroList()),"英雄名单不一致，请运行 npm run sync:heroes");
+    const steps=list=>list.map(({type,team,slot,label})=>({type,team,slot,label}));
+    assertion(equal(steps(defs.normalSteps),steps(R.NORMAL_STEPS)),"普通局步骤不一致");
+    assertion(equal(steps(defs.peakSteps),steps(R.PEAK_STEPS)),"巅峰对决步骤不一致");
+  });
+  await runCase(suite,"随机完整 BO7：每一步的英雄可用性与提交结果与页面一致",async()=>{
+    ctx.reset();
+    let seed=20261116;
+    const rand=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+    const names=ctx.defs().heroes.map(h=>h.name);
+    const yuanliu=names.filter(n=>n.startsWith("元流之子"));
+    for(let game=0;game<7;game++){
+      let guard=0;
+      while(!ctx.state().games[ctx.state().gameIndex].complete&&guard++<40){
+        const before=ctx.state();
+        for(const name of names){
+          const page=ctx.status(name),shared=R.heroStatus(before,name);
+          assertion(page.disabled===shared.disabled&&page.reason===shared.reason,`G${game+1} 第 ${before.games[before.gameIndex].stepIndex+1} 步 ${name} 不一致`,JSON.stringify({page,shared}));
+        }
+        const legal=names.filter(n=>!R.heroStatus(before,n).disabled);
+        // 优先尝试元流形态，覆盖家族互斥分支。
+        const pool=rand()<.35?legal.filter(n=>yuanliu.includes(n)):[];
+        const name=(pool.length?pool:legal)[Math.floor(rand()*(pool.length||legal.length))];
+        const expected=R.applyHero(before,name);
+        assertion(expected.ok,`共享规则拒绝了合法英雄 ${name}`,expected.message);
+        ctx.choose(name);
+        assertion(equal(strip(ctx.state()),strip(expected.state)),`提交 ${name} 后状态不一致`);
+      }
+      const done=ctx.state();
+      for(const team of ["blue","red"]){
+        for(let i=0;i<5;i++){
+          const lane=R.LANE_KEYS[Math.floor(rand()*5)];
+          const expected=R.setLane(ctx.state(),team,i,lane);
+          assertion(expected.ok,`共享规则拒绝分路 ${team} ${i} ${lane}`,expected.message);
+          ctx.win().setPickLane(team,i,lane);
+          assertion(equal(strip(ctx.state()),strip(expected.state)),`分路 ${team} P${i+1}→${lane} 后状态不一致`);
+        }
+      }
+      if(game<6){
+        const expected=R.nextGame(ctx.state());
+        assertion(expected.ok,"共享规则拒绝进入下一局");
+        ctx.win().nextGame();
+        assertion(ctx.state().gameIndex===expected.state.gameIndex,"进入下一局后局数不一致");
+      }
+      assertion(done.games[done.gameIndex].complete,"本局未完成");
+    }
+  });
+  await runCase(suite,"共享规则拒绝越权、重复与未完成进入下一局",async()=>{
+    const s=R.createFreshState();
+    assertion(R.applyHero(s,"廉颇","red").code==="not-your-turn","红方可以在蓝方回合行动");
+    const a=R.applyHero(s,"廉颇","blue");
+    assertion(a.ok,"蓝方首 Ban 被拒绝");
+    assertion(R.applyHero(a.state,"廉颇").code==="hero-unavailable","同一英雄被重复 Ban");
+    assertion(R.applyHero(a.state,"不存在的英雄").code==="hero-unavailable","未知英雄被接受");
+    assertion(R.nextGame(a.state).code==="game-not-complete","未完成对局可以进入下一局");
+    assertion(R.setLane(a.state,"blue",0,"top").code==="picks-not-locked","未选满即可分路");
+    const t=R.applyTimeout(s,()=>0);
+    assertion(t.ok&&t.state.games[0].blue.bans[0]===null&&t.state.games[0].stepIndex===1,"Ban 超时没有记为空 Ban 并推进");
+  });
+}
+
+const SUITES={parity:paritySuite,bp:bpSuite,undo:undoSuite,yuanliu:yuanliuSuite,lanes:laneSuite,data:dataSuite,coverage:dataCoverageSuite,modes:modeSuite,import:importSuite,bugbash:bugBashSuite,evaluation:evaluationSuite,ownership:ownershipSuite,phase:phaseSuite,probability:probabilitySuite,legacy:legacySuite};
 
 async function run(frame,selected="all"){
   const ctx=createContext(frame),names=selected==="all"?Object.keys(SUITES):selected.split(",").filter(name=>SUITES[name]);
