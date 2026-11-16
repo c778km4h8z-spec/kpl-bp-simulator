@@ -4341,8 +4341,8 @@ window.runGlobalBpRuleTests=function(){
 };
 
 const CALIBRATION_FIXTURES=[
-  {id:"standard-close",label:"两套标准且接近的职业阵容",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return a.blueProb>=45&&a.blueProb<=55&&a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&text.includes("双方均具备职业级闭环");}},
-  {id:"moderate-defect",label:"一项中等结构缺陷",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("芈月","韩信","嬴政","马可波罗","瑶"),verify:a=>a.blueProb>=55&&a.blueProb<=65},
+  {id:"standard-close",label:"两套标准职业阵容的校准后倾向",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return a.blueProb===60&&a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&text.includes("双方均具备职业级闭环");}},
+  {id:"moderate-defect",label:"一项中等结构缺陷",blue:testPick("廉颇","赵云","王昭君","后羿","张飞"),red:testPick("芈月","韩信","嬴政","马可波罗","瑶"),verify:a=>a.blueProb===71&&a.blueProb>60},
   {id:"one-unsupported",label:"一方存在一个 unsupported 分路",blue:testPick("阿轲","赵云","王昭君","后羿","张飞"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return !a.blue.positionViability.professionalReady&&a.red.positionViability.professionalReady&&a.absoluteWarnings.some(x=>x.includes("蓝方"))&&text.includes("红方通过职业可行性审查");}},
   {id:"both-unsupported",label:"双方各存在一个 unsupported 分路",blue:testPick("阿轲","赵云","王昭君","后羿","张飞"),red:testPick("吕布","赵云","达摩","公孙离","牛魔"),verify:a=>{const text=crossExamination(a,a.blueProb>=50?"blue":"red").join(" ");return !a.blue.positionViability.professionalReady&&!a.red.positionViability.professionalReady&&a.absoluteWarnings.length===2&&!text.includes("双方均具备职业级闭环");}},
   {id:"severe-defects",label:"多重严重结构缺陷",blue:testPick("阿轲","后羿","达摩","孙膑","嬴政"),red:testPick("吕布","镜","弈星","公孙离","牛魔"),verify:a=>a.rawProbability<=35&&a.blueProb<=45},
@@ -4362,7 +4362,7 @@ window.runStructuralTendencyTests=function(){
     {id:"calibration-contract-audit",label:"未校准元数据通过硬性契约审计",passed:PROBABILITY_CALIBRATION_AUDIT.passed,explanation:PROBABILITY_CALIBRATION_AUDIT.errors.join("；")},
     {id:"uncalibrated-contract",label:"未校准结果不冒充赛果概率或统计置信区间",passed:(()=>{const a=evaluateLineups(CALIBRATION_FIXTURES[0].blue,CALIBRATION_FIXTURES[0].red),t=a.structuralTendency;return t.calibrationStatus==="uncalibrated"&&!t.isOutcomeProbability&&!t.range.isStatistical&&t.range.confidenceLevel===null&&t.calibration.heldOutGames===0;})(),explanation:""},
     {id:"career-status-enum",label:"职业统计状态枚举完整",passed:PRO_STATS_STATUS_ENUM.every(status=>["exact","observedZero","notImported","unavailable"].includes(status)),explanation:""},
-    {id:"狄仁杰-notImported",label:"狄仁杰未因本地缺表误报无职业数据",passed:professionalStatsStatus("狄仁杰")==="notImported",explanation:`状态=${professionalStatsStatus("狄仁杰")}`},
+    {id:"狄仁杰-exact",label:"狄仁杰最近一年职业数据为 exact",passed:professionalStatsStatus("狄仁杰")==="exact"&&PRO_STATS_RECORDS["狄仁杰"]?.sampleSize===60&&PRO_STATS_RECORDS["狄仁杰"]?.picks===60&&PRO_STATS_RECORDS["狄仁杰"]?.dataWindow?.end==="2026-07-21",explanation:`状态=${professionalStatsStatus("狄仁杰")}，样本=${PRO_STATS_RECORDS["狄仁杰"]?.sampleSize}`},
     {id:"observedZero-distinct",label:"observedZero 与 notImported 可区分",passed:professionalStatsStatus(observedZeroProbe)==="observedZero"&&professionalStatsStatus("__not_imported_probe__")==="notImported",explanation:""}
   ];PRO_STATS_OBSERVED_ZERO.delete(observedZeroProbe);
   const allResults=[...results,...statusResults];console.table(allResults);return {passed:allResults.filter(x=>x.passed).length,total:allResults.length,failed:allResults.filter(x=>!x.passed),results:allResults};

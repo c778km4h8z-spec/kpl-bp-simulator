@@ -791,7 +791,9 @@ async function phaseSuite(ctx,suite){
   });
 
   await runCase(suite,"真实前期阵容与后期阵容形成阶段交叉且蓝红对称",()=>{
-    const early=evaluationDraft("狂铁","裴擒虎","周瑜","公孙离","东皇太一"),late=evaluationDraft("吕布","露娜","嬴政","后羿","孙膑"),forward=ctx.api().evaluate(early,late),swapped=ctx.api().evaluate(late,early),permuted=ctx.api().evaluate([early[3],early[0],early[4],early[1],early[2]],[late[2],late[4],late[0],late[3],late[1]]);
+    // 2026-07-21 手工机制校准后，旧样本（狂铁/裴擒虎/周瑜/公孙离/东皇太一 对 吕布/露娜/嬴政/后羿/孙膑）的后期兑现被反转：
+    // 狂铁、公孙离的后期曲线升到 7.2 以上，孙膑仍是前期更高。下面改用当前校准曲线仍分属前后期的已核实英雄，比较符仍是严格大于。
+    const early=evaluationDraft("蚩奼","裴擒虎","不知火舞","公孙离","钟馗"),late=evaluationDraft("曹操","阿古朵","海诺","后羿","庄周"),forward=ctx.api().evaluate(early,late),swapped=ctx.api().evaluate(late,early),permuted=ctx.api().evaluate([early[3],early[0],early[4],early[1],early[2]],[late[2],late[4],late[0],late[3],late[1]]);
     assertion(forward.blue.phaseWindows.phases.early.realized>forward.red.phaseWindows.phases.early.realized,"前期阵容没有取得前期兑现优势");
     assertion(forward.red.phaseWindows.phases.late.realized>forward.blue.phaseWindows.phases.late.realized,"后期阵容没有取得后期兑现优势");
     assertion(Math.abs(forward.rawScoreDiff+swapped.rawScoreDiff)<1e-8,"蓝红互换后总分差不对称");
@@ -1168,11 +1170,14 @@ async function ownershipSuite(ctx,suite){
     assertion(emptyNameError.includes("空英雄名称"),"空英雄名称没有失败",emptyNameError);
   });
 
-  await runCase(suite,"真实阵容的未解决并发冲突进入独立账本",()=>{
+  await runCase(suite,"真实阵容的边线与资源职责在校准后由不同英雄承担且账本闭合",()=>{
     const lineup=evaluationDraft("姬小满","暃","司空震","百里守约","大禹"),enemy=evaluationDraft("吕布","镜","王昭君","公孙离","牛魔"),team=ctx.api().evaluate(lineup,enemy).blue;
     const relation=team.dutyOwnership.relations.find(item=>item.id==="side-objective-presence");
-    assertion(relation?.status==="unresolved"&&relation.penalty<0&&team.scoreBreakdown.dutyConcurrency<0,"真实阵容没有触发已知职责并发缺口",JSON.stringify(relation));
-    assertion(relation.soloAssignments.every(owner=>team.audit.duties[owner.duty]>=owner.threshold),"真实并发样本其实属于绝对职责缺口");
+    const side=relation?.assignments?.find(owner=>owner.duty==="sideLane"),objective=relation?.assignments?.find(owner=>owner.duty==="objectiveControl");
+    assertion(relation?.status==="naturally-resolved"&&relation.penalty===0&&team.scoreBreakdown.dutyConcurrency===0,"校准后的真实阵容仍被记成职责并发缺口",JSON.stringify(relation));
+    assertion(side?.hero==="姬小满"&&objective?.hero==="司空震"&&side.hero!==objective.hero,"边线与资源正面没有落到校准后的两名主责英雄",JSON.stringify(relation?.assignments));
+    assertion(side.value>=side.threshold&&objective.value>=objective.threshold,"分工后的职责点低于规则阈值",JSON.stringify(relation?.assignments));
+    assertion(relation.soloAssignments.every(owner=>team.audit.duties[owner.duty]>=owner.threshold),"真实样本其实属于绝对职责缺口");
     assertion(Math.abs(penaltySum(team.dutyOwnership)-team.scoreBreakdown.dutyConcurrency)<1e-9,"真实并发关系与独立账本不闭合");
   });
 
