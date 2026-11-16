@@ -802,6 +802,19 @@ async function evaluationSuite(ctx,suite){
     assertion(handReviewed&&handReviewed.source==="reviewed"&&!String(handReviewed.method).includes("模板先验"),"逐项校准被标成模板先验",JSON.stringify(handReviewed));
   });
 
+  await runCase(suite,"同一胜率下越近的赛事权重越大，版本生效前再乘旧版本权重",()=>{
+    const api=ctx.api(),patch=api.patchContext();
+    assertion(patch.evaluatedAt==="2026-07-21"&&patch.evaluatedAt===api.definitions().professionalDataCoverage.dataWindow.end,"评估日没有使用最近一年窗口的结束日期");
+    const near=api.eventWeight({dataEnd:"2026-07-11",picks:20,wins:12}),far=api.eventWeight({dataEnd:"2026-04-11",picks:20,wins:12});
+    assertion(near>far,"结束日期更近的赛事权重没有更大");
+    const before="2026-06-24",onPatch="2026-06-25";
+    assertion(Math.abs(api.eventWeight({dataEnd:before})/api.recencyWeight(before)-patch.previousPatchWeight)<1e-12,"生效前的赛事没有按旧版本权重降低");
+    assertion(Math.abs(api.eventWeight({dataEnd:onPatch})/api.recencyWeight(onPatch)-patch.currentPatchWeight)<1e-12,"生效当日没有使用当前版本权重");
+    const high=end=>({picks:20,wins:16,dataEnd:end}),low=end=>({picks:20,wins:8,dataEnd:end});
+    const nearHigh=api.aggregateEvents([high("2026-07-11"),low("2026-01-11")]),nearLow=api.aggregateEvents([low("2026-07-11"),high("2026-01-11")]);
+    assertion(nearHigh.rawPicks===nearLow.rawPicks&&nearHigh.rate>nearLow.rate,"同样的总胜率，把高胜率放在更近的赛事时汇总胜率没有更高");
+  });
+
   await runCase(suite,"固定种子多阵容压力测试保持对称和有限",()=>{
     const lanes=["top","jungle","mid","farm","roam"],heroes=defs().heroes,cap=defs().scoringCaps.counter,dutyCap=defs().scoringCaps.dutyConcurrency,ownershipCoverage={resolvedByBackup:0,naturallyResolved:0,absoluteGap:0};
     const makeDraft=(seed,used)=>lanes.map((lane,laneIndex)=>{

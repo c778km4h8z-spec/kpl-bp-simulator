@@ -35,7 +35,7 @@
 | D1 | 联机回看已完成对局（只读） | B2 | grokbot | `grokbot/d1-online-review` | 已完成 |
 | D2 | 联机体验：对手掉线提示、创建房间限流、观战标识 | B2 | grokbot | `grokbot/d2-online-polish` | 已完成 |
 | C1 | 未核实英雄在评审中保持中性 | A3 | grokbot | `grokbot/c1-neutral-profiles` | 已完成 |
-| C2 | 职业数据按赛事/版本分别衰减 | C1 | grokbot | `grokbot/c2-patch-decay` | 待认领 |
+| C2 | 职业数据按赛事/版本分别衰减 | C1 | grokbot | `grokbot/c2-patch-decay` | 已完成 |
 
 - A3 可以和 A1 并行，两者改的文件不重叠。
 - 其余批次按表中依赖顺序做，后一批在前一批的分支上继续。
@@ -328,7 +328,15 @@ A3 的三项不变量仍通过。结构倾向的显示值因未导入英雄不�
 
 **测试**：`npm run test:coverage`、`npm run test:evaluation`、`npm run test:probability`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+`PATCH_CONTEXT.evaluatedAt` 改为 `KPL_RECENT_WINDOW.end`（2026-07-21），不再写死 2026-07-13。每个赛事先按自己的 `dataEnd` 计算 `recencyWeight`，结束日期早于 `effectiveAt`（2026-06-25）再乘 `previousPatchWeight`（0.46），否则乘 `currentPatchWeight`（1），然后才把加权后的胜场和登场汇总进贝叶斯胜率与置信度。原始登场数、样本量和 exact 状态保持不变，狄仁杰仍是 60 场。
+
+与计划的差异：没有。夏季赛结束日在版本生效之后，整段使用当前版本权重；春季赛和 2025 总决赛使用旧版本权重。
+
+对联机没有影响。权重只进入浏览器里的职业先验。
+
+测试：新增「同一胜率下越近的赛事权重越大，版本生效前再乘旧版本权重」。`npm run data:pro:check` 通过，errors 为空。`npm run test:coverage` 浏览器 24/24，Node 25/25；`npm run test:evaluation` 18/18，Node 19/19；`npm run test:probability` 57/57，Node 58/58；`npm test` 浏览器 138/138，Node 156/156。全部 0 失败。结构倾向的精确显示值没有变动。
 
 ---
 
