@@ -1560,6 +1560,7 @@ function S(type,team,slot,label){ return {type,team,slot,label}; }
 
 const STORAGE_KEY = "wzry-kpl-bp-simulator-v1";
 const STATE_VERSION = 3;
+let startupNotice=null;
 let state = loadState() || createFreshState();
 let undoStack = [];
 let activeFilter = "全部";
@@ -1592,13 +1593,26 @@ function createGame(i){
   };
 }
 function loadState(){
+  const brokenKey=STORAGE_KEY+"-broken";
+  let raw=null;
   try{
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
     if(!raw) return null;
     const parsed = JSON.parse(raw);
-    if(!parsed || !Array.isArray(parsed.games)) return null;
+    const verdict=validateState(parsed);
+    if(!verdict.ok){
+      try{ localStorage.setItem(brokenKey, raw); }catch(e){}
+      try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+      startupNotice="本地存档损坏，已另存并重新开始";
+      return null;
+    }
     return normalizeState(parsed);
-  }catch(e){ return null; }
+  }catch(e){
+    if(raw){ try{ localStorage.setItem(brokenKey, raw); }catch(err){} }
+    try{ localStorage.removeItem(STORAGE_KEY); }catch(err){}
+    startupNotice="本地存档损坏，已另存并重新开始";
+    return null;
+  }
 }
 function normalizeState(raw){
   const next = raw && typeof raw === "object" ? raw : createFreshState();
@@ -1655,6 +1669,92 @@ function normalizeState(raw){
     return game;
   });
   return next;
+}
+function findSeriesConflicts(series){
+  const conflicts=[];
+  for(const team of ["blue","red"]){
+    const firstGame=new Map();
+    for(let i=0;i<series.games.length;i++){
+      const game=series.games[i];
+      if(!game||game.mode==="peak") continue;
+      const seen=new Set();
+      for(const pick of game[team].picks){
+        const hero=pick&&pick.hero;
+        if(!hero||seen.has(hero)) continue;
+        seen.add(hero);
+        if(firstGame.has(hero)) conflicts.push({team,hero,games:[firstGame.get(hero),i]});
+        else firstGame.set(hero,i);
+      }
+    }
+  }
+  return conflicts;
+}
+function validateState(raw){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||!Array.isArray(raw.games))
+    return {ok:false,errors:[{code:"shape",message:"数据结构不正确"}]};
+  const errors=[];
+  const gameIndexBad=raw.gameIndex!==undefined&&raw.gameIndex!==null&&(!Number.isInteger(raw.gameIndex)||raw.gameIndex<0||raw.gameIndex>6);
+  if(gameIndexBad) errors.push({code:"game-index",message:"对局序号必须是 0 到 6 的整数"});
+  const stepBad=new Set();
+  for(let i=0;i<raw.games.length&&i<7;i++){
+    const game=raw.games[i];
+    if(!game||typeof game!=="object"||game.stepIndex===undefined||game.stepIndex===null) continue;
+    const limit=i===6?PEAK_STEPS.length:NORMAL_STEPS.length;
+    if(!Number.isInteger(game.stepIndex)){
+      stepBad.add(i);
+      errors.push({code:"step-not-integer",message:`第 ${i+1} 局的步骤不是整数`});
+    }else if(game.stepIndex<0||game.stepIndex>limit){
+      stepBad.add(i);
+      errors.push({code:"step-out-of-range",message:`第 ${i+1} 局的步骤超出范围`});
+    }
+  }
+  let normalized;
+  try{ normalized=normalizeState(JSON.parse(JSON.stringify(raw))); }
+  catch(e){ return {ok:false,errors:[{code:"shape",message:"数据结构不正确"}]}; }
+  for(let i=0;i<7;i++){
+    if(stepBad.has(i)) continue;
+    const game=normalized.games[i];
+    const steps=game.mode==="peak"?PEAK_STEPS:NORMAL_STEPS;
+    let ahead=game.mode==="peak"&&["blue","red"].some(team=>game[team].bans.some(Boolean));
+    let emptyPick=false;
+    steps.forEach((step,index)=>{
+      const value=step.type==="ban"?game[step.team].bans[step.slot]:game[step.team].picks[step.slot].hero;
+      if(step.type==="pick"&&game.stepIndex>=steps.length&&!value) emptyPick=true;
+      if(index>=game.stepIndex&&value) ahead=true;
+    });
+    if(ahead) errors.push({code:"slot-ahead",message:`第 ${i+1} 局在当前步骤之后仍有已填的 Ban 或 Pick`});
+    if(emptyPick) errors.push({code:"cursor-empty-picks",message:`第 ${i+1} 局的步骤已经走完，但还有英雄没选`});
+    if(game.mode!=="peak"){
+      const picks=[];
+      for(const team of ["blue","red"]) for(const pick of game[team].picks) if(pick.hero) picks.push(pick.hero);
+      const bans=new Set([...game.blue.bans,...game.red.bans].filter(Boolean));
+      if(picks.some(hero=>bans.has(hero))) errors.push({code:"ban-pick-overlap",message:`第 ${i+1} 局有英雄同时被禁用和选用`});
+      if(new Set(picks).size!==picks.length) errors.push({code:"duplicate-pick",message:`第 ${i+1} 局有英雄被选了两次`});
+      for(const team of ["blue","red"]){
+        const forms=game[team].picks.map(pick=>heroByName(pick.hero)).filter(hero=>hero&&hero.family==="yuanliu");
+        if(forms.length>1){
+          errors.push({code:"yuanliu-family",message:`第 ${i+1} 局${team==="blue"?"蓝方":"红方"}选择了多个元流形态`});
+          break;
+        }
+      }
+    }
+    for(const team of ["blue","red"]){
+      const lanes=game[team].picks.map(pick=>pick.lane).filter(Boolean);
+      if(new Set(lanes).size!==lanes.length){
+        errors.push({code:"duplicate-lane",message:`第 ${i+1} 局${team==="blue"?"蓝方":"红方"}有两人占用同一分路`});
+        break;
+      }
+    }
+  }
+  if(!gameIndexBad){
+    for(let i=0;i<normalized.gameIndex;i++){
+      if(!normalized.games[i].complete) errors.push({code:"previous-incomplete",message:`第 ${i+1} 局尚未完成，不能进入后面的局`});
+    }
+  }
+  for(const conflict of findSeriesConflicts(normalized)){
+    errors.push({code:"series-conflict",message:`${conflict.team==="blue"?"蓝方":"红方"}在第 ${conflict.games[0]+1} 局和第 ${conflict.games[1]+1} 局重复选用 ${conflict.hero}`});
+  }
+  return {ok:errors.length===0,errors};
 }
 function save(){
   if(typeof online!=="undefined" && online) return;
@@ -4858,7 +4958,12 @@ function importState(){
       const raw=$("#importText").value.trim();
       const parsed=JSON.parse(raw);
       const next=parsed.state || parsed;
-      if(!next.games || !Array.isArray(next.games)) throw new Error("数据结构不正确");
+      const verdict=validateState(next);
+      if(!verdict.ok){
+        const preview=verdict.errors.slice(0,3).map(item=>item.message).join("；");
+        toast("导入失败："+preview);
+        return;
+      }
       state=normalizeState(next);
       undoStack=[];
       editingBan=null;
@@ -4995,6 +5100,7 @@ function toast(msg){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove("show"),2300);
 }
+if(startupNotice) toast(startupNotice);
 
 /* ===== 事件绑定 ===== */
 $("#searchInput").addEventListener("input", e=>{ query=e.target.value; renderHeroGrid(); });

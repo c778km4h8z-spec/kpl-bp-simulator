@@ -28,7 +28,7 @@
 |---|---|---|---|---|---|
 | A3 | 查清 3 项失败测试 | — | grokbot | `grokbot/a3-failing-tests` | 已完成 |
 | A1 | 单机按顺序推进，消除跳局重复选用 | — | grokbot | `grokbot/a1-series-order` | 已完成 |
-| A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 待认领 |
+| A2 | 存档/导入的语义校验与原子替换 | A1 | grokbot | `grokbot/a2-state-validation` | 已完成 |
 | A4 | 保存失败的提示与损坏存档处理 | A2 | grokbot | `grokbot/a4-save-errors` | 待认领 |
 | B1 | 队伍身份与蓝红方分离、录入胜负、BO7 结束（单机） | A2 | grokbot | `grokbot/b1-team-identity` | 待认领 |
 | B2 | 联机房间接入队伍身份、选边、胜负 | B1 | grokbot | `grokbot/b2-online-series` | 待认领 |
@@ -137,7 +137,13 @@
 - 现有导入测试全部通过。
 - 跑 `npm run test:import`、`npm run test:bugbash`、`npm run test:parity`，最后跑 `npm test`。
 
-**实施记录**：（待填）
+**实施记录**：
+
+`validateState` 在页面和 `shared/bp-rules.js` 各有一份，返回 `{ok, errors:[{code, message}]}`。先检查原始 `gameIndex`、`stepIndex` 是不是范围内的整数，再在形状修复后的结果上检查：已走步骤之后的槽必须为空，步骤走完却还有空 Pick 的局拒绝（这就是 `stepIndex=20` 的空阵容），普通局不能禁选重叠、重复选用或同队多个元流形态，同队不能有两人同一分路，前面的局必须已完成，跨局重复用 `findSeriesConflicts`。导入失败不替换状态，提示前 3 条中文原因。启动时校验失败或 JSON 无法解析，把原文写到 `wzry-kpl-bp-simulator-v1-broken`，删掉原键，用新局启动。提示延后到 `toast` 可用之后，避免启动阶段抛错白屏。
+
+与计划的差异：巅峰局继续允许重复英雄和多个元流形态，否则现有 G7 合法存档无法导入。`stepIndex=999` 按「先校验再替换」整份拒绝，不再钳制成已完成；未知英雄和非法分路在步骤本身合法时仍由形状修复清掉。错误码对照放在 parity。服务端本批不调用校验，留给 B2。
+
+测试：`npm run test:import` 浏览器 7/7；`npm run test:bugbash` 浏览器 10/10；`npm run test:parity` 浏览器 4/4；`npm test` 浏览器 130/130，Node 146/146，失败 0。联机房间行为不变。
 
 ---
 
