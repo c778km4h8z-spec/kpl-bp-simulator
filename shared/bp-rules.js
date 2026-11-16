@@ -130,8 +130,10 @@ function applyHero(state,name,team){
     g[step.team].bans[step.slot]=name;
     g.history.push({text:`${teamLabel(next,step.team)} 禁用 ${name}`});
   }else{
-    g[step.team].picks[step.slot]={hero:name,lane:null};
-    g.history.push({text:`${teamLabel(next,step.team)} 选择 ${name}（位置待定）`});
+    const occupied=new Set(g[step.team].picks.map(pick=>pick&&pick.lane).filter(Boolean));
+    const lane=defaultLaneForPick(heroByName(name),occupied);
+    g[step.team].picks[step.slot]={hero:name,lane};
+    g.history.push({text:`${teamLabel(next,step.team)} 选择 ${name}（${lane?LANE_NAMES[lane]:"位置待定"}）`});
   }
   advance(g);
   return {ok:true,state:next,step,hero:name};
@@ -157,13 +159,43 @@ function applyTimeout(state,random=Math.random){
 
 function picksLocked(g,team){ return g[team].picks.every(p=>p&&p.hero); }
 
-// 分配或清除位置；同队已有该位置时互换。
+// 按主位置、自身摇摆位、再按官方分路顺序，取本队第一个空闲路。不修改已占用的路。
+function defaultLaneForPick(hero,occupied){
+  const taken=occupied instanceof Set?occupied:new Set(occupied||[]);
+  const preferred=[];
+  for(const lane of (hero&&Array.isArray(hero.lanes)?hero.lanes:[])){
+    if(LANE_KEYS.includes(lane)&&!preferred.includes(lane)) preferred.push(lane);
+  }
+  for(const lane of LANE_KEYS){
+    if(!preferred.includes(lane)) preferred.push(lane);
+  }
+  return preferred.find(lane=>!taken.has(lane))||null;
+}
+
+// 只给缺失分路补默认值，不改写已经选定的位置。
+function fillMissingLanes(picks){
+  const next=(Array.isArray(picks)?picks:[]).map(pick=>{
+    if(!pick||typeof pick!=="object") return {hero:null,lane:null};
+    return {hero:pick.hero||null,lane:LANE_KEYS.includes(pick.lane)?pick.lane:null};
+  });
+  const occupied=new Set(next.map(pick=>pick.lane).filter(Boolean));
+  for(const pick of next){
+    if(pick.hero&&!pick.lane){
+      const lane=defaultLaneForPick(heroByName(pick.hero),occupied);
+      if(lane){ pick.lane=lane; occupied.add(lane); }
+    }
+  }
+  return next;
+}
+
+// 分配或清除位置；同队已有该位置时互换。选满前只要该槽已有英雄就可以改。
 function setLane(state,team,pickIndex,lane){
   if(!TEAMS.includes(team)) return fail("bad-team","队伍无效。");
   if(lane!==null&&!LANE_KEYS.includes(lane)) return fail("bad-lane","位置无效。");
   const g=currentGame(state);
   if(!Number.isInteger(pickIndex)||pickIndex<0||pickIndex>4) return fail("bad-pick","选手位置无效。");
-  if(!picksLocked(g,team)) return fail("picks-not-locked","请先选满本队五名英雄，再分配位置。");
+  const existing=g[team].picks[pickIndex];
+  if(!existing||!existing.hero) return fail("no-hero","该位置还没有英雄。");
   const next=clone(state),ng=currentGame(next),pick=ng[team].picks[pickIndex];
   if(lane===null){
     if(!pick.lane) return fail("no-change","该英雄还没有位置。");
@@ -367,7 +399,7 @@ function validateState(raw){
 root.KPL_BP_RULES=Object.freeze({
   NORMAL_STEPS,PEAK_STEPS,LANE_KEYS,LANE_NAMES,TEAMS,GAME_COUNT,
   heroList,heroByName,createGame,createFreshState,currentGame,currentStep,stepsFor,
-  usedByTeamBefore,heroStatus,applyHero,applyTimeout,setLane,nextGame,picksLocked,findSeriesConflicts,firstIncompleteBefore,
+  usedByTeamBefore,heroStatus,applyHero,applyTimeout,defaultLaneForPick,fillMissingLanes,setLane,nextGame,picksLocked,findSeriesConflicts,firstIncompleteBefore,
   normalizeState,validateState,scoreBefore,seriesEntryBlock
 });
 })(typeof globalThis!=="undefined"?globalThis:this);

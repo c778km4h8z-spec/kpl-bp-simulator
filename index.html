@@ -2013,8 +2013,10 @@ function pickHero(hero){
   }
 
   pushUndo();
-  g[step.team].picks[step.slot] = {hero:hero.name, lane:null};
-  g.history.push({text:`${teamLabel(step.team)} 选择 ${hero.name}（位置待定）`});
+  const occupied=new Set(g[step.team].picks.map(pick=>pick&&pick.lane).filter(Boolean));
+  const lane=defaultLaneForPick(hero,occupied);
+  g[step.team].picks[step.slot] = {hero:hero.name, lane};
+  g.history.push({text:`${teamLabel(step.team)} 选择 ${hero.name}（${lane?LANE_MAP[lane].name:"位置待定"}）`});
   advanceStep();
   render();
 }
@@ -2032,11 +2034,35 @@ function startBanReplacement(team,slot){
 function teamPicksLocked(team, g=currentGame()){
   return g[team].picks.length===5 && g[team].picks.every(p=>p?.hero);
 }
+function defaultLaneForPick(hero,occupied){
+  const taken=occupied instanceof Set?occupied:new Set(occupied||[]);
+  const preferred=[];
+  for(const lane of (hero&&Array.isArray(hero.lanes)?hero.lanes:[])){
+    if(LANE_MAP[lane]&&!preferred.includes(lane)) preferred.push(lane);
+  }
+  for(const lane of LANES){
+    if(!preferred.includes(lane.key)) preferred.push(lane.key);
+  }
+  return preferred.find(lane=>!taken.has(lane))||null;
+}
+function fillMissingLanes(picks){
+  const next=(Array.isArray(picks)?picks:[]).map(pick=>{
+    if(!pick||typeof pick!=="object") return {hero:null,lane:null};
+    return {hero:pick.hero||null,lane:LANE_MAP[pick.lane]?pick.lane:null};
+  });
+  const occupied=new Set(next.map(pick=>pick.lane).filter(Boolean));
+  for(const pick of next){
+    if(pick.hero&&!pick.lane){
+      const lane=defaultLaneForPick(heroByName(pick.hero),occupied);
+      if(lane){ pick.lane=lane; occupied.add(lane); }
+    }
+  }
+  return next;
+}
 function openLaneAssignment(team, pickIndex){
   if(reviewing()) return toast("正在回看，请先返回当前局。");
   if(online && team!==onlineMyColor()) return toast(online.seat==="spectator"?"观战者不能分配位置。":"只能为本队分配位置。");
   const g=currentGame();
-  if(!teamPicksLocked(team,g)) return toast("请先选满本队五名英雄，再分配位置。");
   const pick=g[team].picks[pickIndex];
   if(!pick?.hero) return;
   const buttons=LANES.map(lane=>{
@@ -2045,7 +2071,7 @@ function openLaneAssignment(team, pickIndex){
     return `<button data-assign-lane="${lane.key}" class="${pick.lane===lane.key?"primary":""}">${lane.icon} ${lane.name}${note}</button>`;
   }).join("");
   openModal(`<h2>为 ${escapeText(pick.hero)} 分配位置</h2>
-    <p>阵容已经锁定。选择最终分路；如果该位置已有英雄，两名英雄的位置会互换。</p>
+    <p>选择分路。如果该位置已有英雄，两名英雄的位置会互换；改到空位置时，原来的位置会留空。</p>
     <div class="assetHelp">${buttons}</div>
     <div class="modalActions"><button id="clearPickLane">清除位置</button><button id="closeModal">关闭</button></div>`);
   $("#modal").querySelectorAll("[data-assign-lane]").forEach(button=>{
@@ -2062,14 +2088,14 @@ function openLaneAssignment(team, pickIndex){
 }
 function setPickLane(team,pickIndex,lane){
   const g=currentGame();
-  if(!teamPicksLocked(team,g) || !LANE_MAP[lane]) return false;
+  if(!LANE_MAP[lane]) return false;
   if(reviewing()) return false;
+  const pick=g[team].picks[pickIndex];
+  if(!pick?.hero) return false;
   if(online){
     if(team!==onlineMyColor()) return false;
     return onlineSend({type:"lane",team,pickIndex,lane,actionId:onlineActionId()});
   }
-  const pick=g[team].picks[pickIndex];
-  if(!pick?.hero) return false;
   const oldLane=pick.lane;
   const other=g[team].picks.find((p,index)=>index!==pickIndex && p?.lane===lane);
   pushUndo();
@@ -2479,16 +2505,15 @@ function banSlot(team,name,i){
 function pickSlot(team,i){
   const g=currentGame();
   const p = g[team].picks[i];
-  const locked=teamPicksLocked(team,g);
   const step=currentStep();
   const current=step && step.type==="pick" && step.team===team && step.slot===i;
-  const cls = `pickSlot ${p?.hero && locked?"assignable":""} ${current?"currentAction":""}`;
+  const cls = `pickSlot ${p?.hero?"assignable":""} ${current?"currentAction":""}`;
   if(p && p.hero){
     const h=heroByName(p.hero);
     const lane=p.lane ? LANE_MAP[p.lane] : null;
     return `<div class="${cls}" data-pick-index="${i}">
       ${miniHero(h)}
-      <div class="pickedInfo"><strong>${p.hero}</strong><span>${lane ? `${lane.icon} ${lane.name}` : locked ? "位置待定 · 点击分配" : "位置待定"}</span></div>
+      <div class="pickedInfo"><strong>${p.hero}</strong><span>${lane ? `${lane.icon} ${lane.name}` : "位置待定 · 点击分配"}</span></div>
       <div class="slotIndex">P${i+1}</div>
     </div>`;
   }
@@ -4427,7 +4452,7 @@ window.debugCurrentDraftEvaluation=function(){
   const analysis=analyzeDraft(),row={...scoreBreakdownDiff(analysis),rawScoreDiff:Number(analysis.rawScoreDiff.toFixed(4)),rawStructuralTendency:Number(analysis.rawProbability.toFixed(2)),evidenceCompleteness:analysis.evidenceCompleteness,displayedTendency:analysis.displayedProbability};
   console.table([row]);return {analysis,row};
 };
-function analyzeDraft(){const g=currentGame();return evaluateLineups(g.blue.picks,g.red.picks,{blueBans:g.blue.bans,redBans:g.red.bans});}
+function analyzeDraft(){const g=currentGame();return evaluateLineups(fillMissingLanes(g.blue.picks),fillMissingLanes(g.red.picks),{blueBans:g.blue.bans,redBans:g.red.bans});}
 function phaseScore(t,phase){const value=t?.phaseWindows?.phases?.[phase]?.realized;if(!Number.isFinite(value))throw new Error(`缺少 ${phase} 时间窗结果`);return value;}
 function dimReason(key,winner,loser,diff){
   const side=teamLabel(winner.team),other=teamLabel(loser.team),d=Math.round(Math.abs(diff));
@@ -4514,7 +4539,7 @@ function phaseComparisonLines(blue,red){
 function scoreRows(blue,red){const labels={baseStructure:"基础阵容结构",heroMechanics:"英雄机制修正",laneFit:"分路适配",professionalPrior:"职业版本先验",ladderEvidence:"顶端局补充证据",synergy:"体系联动",counter:"对位 Counter",dutyConcurrency:"职责并发冲突",phaseWindows:"时间窗衔接",resourceConflict:"资源冲突",structuralGaps:"结构缺陷",finalCorrection:"最终修正"},format=(value,key)=>{const digits=["dutyConcurrency","phaseWindows"].includes(key)&&Math.abs(value)>.000001&&Math.abs(value)<.05?2:1,zeroThreshold=.5*(10**-digits),rounded=Math.abs(value)<zeroThreshold?0:value;return `${rounded>0&&key!=="baseStructure"?"+":""}${rounded.toFixed(digits)}`;};return Object.entries(labels).map(([key,label])=>{const b=blue.scoreBreakdown[key],r=red.scoreBreakdown[key];return `<tr><td>${format(b,key)}</td><td>${label}</td><td>${format(r,key)}</td></tr>`;}).join("");}
 function showDraftEvaluation(){
   const g=currentGame(),missing=[];
-  for(const team of ["blue","red"]){if(!teamPicksLocked(team,g))missing.push(`${teamLabel(team)}尚未选满五人`);const assigned=new Set(g[team].picks.map(p=>p?.lane).filter(Boolean));if(assigned.size<5)missing.push(`${teamLabel(team)}尚未完成五个位置分配`);}
+  for(const team of ["blue","red"]){if(!teamPicksLocked(team,g))missing.push(`${teamLabel(team)}尚未选满五人`);}
   if(missing.length){openModal(`<h2>暂时无法评审</h2><p>专业阵容评价必须建立在十名英雄和最终分路完整的前提下。</p><div class="code">${missing.map(x=>`• ${escapeText(x)}`).join("<br>")}</div><div class="modalActions"><button id="closeModal">关闭</button></div>`);$("#closeModal").onclick=closeModal;return;}
   const a=analyzeDraft(),blue=a.blue,red=a.red,tendency=a.structuralTendency,diffs=DIMENSIONS.map(([key,label])=>({key,label,d:blue.dims[key]-red.dims[key]})).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),reasons=diffs.slice(0,4).map(x=>dimReason(x.key,x.d>=0?blue:red,x.d>=0?red:blue,x.d));
   const winner=tendency.leader||(tendency.point.blue>50?"blue":tendency.point.blue<50?"red":null),verdict=verdictText(a.blueProb,winner,tendency),interrogation=crossExamination(a,winner);

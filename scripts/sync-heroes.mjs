@@ -1,4 +1,4 @@
-// 从 index.html 的 HEROES 定义生成联机服务端使用的英雄名单（名称 + 元流家族）。
+// 从 index.html 的 HEROES 定义生成联机服务端使用的英雄名单（名称、分路、元流家族）。
 // 用法：node scripts/sync-heroes.mjs [--check]
 import {readFile,writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
@@ -17,7 +17,12 @@ export async function extractHeroes(){
   // H(name, roles, lanes, id, icon="", family="")
   const re=/H\("([^"]+)",\[([^\]]*)\],\[([^\]]*)\],(\d+)(?:,"([^"]*)")?(?:,"([^"]*)")?\)/g;
   let m;
-  while((m=re.exec(body))) heroes.push(m[6]?{name:m[1],family:m[6]}:{name:m[1]});
+  while((m=re.exec(body))){
+    const lanes=m[3].split(",").map(s=>s.replace(/"/g,"").trim()).filter(Boolean);
+    const hero={name:m[1],lanes};
+    if(m[6]) hero.family=m[6];
+    heroes.push(hero);
+  }
   const declared=(body.match(/\bH\(/g)||[]).length;
   if(declared!==heroes.length) throw new Error(`解析英雄数量不一致：声明 ${declared}，解析 ${heroes.length}`);
   return heroes;

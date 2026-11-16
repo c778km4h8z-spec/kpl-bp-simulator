@@ -185,7 +185,71 @@ async function bpSuite(ctx,suite){
     fixture.games[1].stepIndex=1;ctx.api().replaceState(fixture);
     assertion(!ctx.status("鲁班大师").disabled,"红方不能 Ban 对方历史英雄");
   });
+  await runCase(suite,"选人后立即给出默认分路",()=>{
+    ctx.reset();
+    for(const name of ["小乔","赵云","墨子","妲己"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    const pick=ctx.state().games[0].blue.picks[0];
+    assertion(pick.hero==="廉颇"&&pick.lane==="top","选人后没有按主位置给出默认分路",JSON.stringify(pick));
+    const slot=ctx.win().document.querySelector("#blueTeam [data-pick-index='0']");
+    assertion(slot&&slot.classList.contains("assignable")&&slot.textContent.includes("对抗路"),"默认分路没有出现在可选位置槽上");
+  });
+
+  await runCase(suite,"主位置被占时摇摆英雄落到下一空闲分路",()=>{
+    ctx.reset();
+    for(const name of ["小乔","墨子","妲己","嬴政"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    ctx.choose("镜");
+    ctx.choose("后羿");
+    ctx.choose("夏侯惇");
+    const blue=ctx.state().games[0].blue.picks;
+    assertion(blue[0].hero==="廉颇"&&blue[0].lane==="top","蓝方第一手默认分路不正确",JSON.stringify(blue[0]));
+    assertion(blue[1].hero==="夏侯惇"&&blue[1].lane==="jungle","主位置被占时没有落到摇摆位",JSON.stringify(blue[1]));
+  });
+
+  await runCase(suite,"改到队友已占用的分路会互换",()=>{
+    ctx.reset();
+    for(const name of ["小乔","墨子","妲己","嬴政"]) ctx.choose(name);
+    ctx.choose("廉颇");
+    ctx.choose("镜");
+    ctx.choose("后羿");
+    ctx.choose("夏侯惇");
+    assertion(ctx.win().setPickLane("blue",1,"top"),"改到已占用分路失败");
+    const picks=ctx.state().games[0].blue.picks;
+    assertion(picks[0].hero==="廉颇"&&picks[0].lane==="jungle"&&picks[1].hero==="夏侯惇"&&picks[1].lane==="top","冲突时没有互换分路",JSON.stringify(picks.slice(0,2)));
+    assertion(ctx.win().setPickLane("blue",0,"mid"),"改到空分路失败");
+    const moved=ctx.state().games[0].blue.picks;
+    assertion(moved[0].lane==="mid"&&moved[1].lane==="top","改到空分路后原位置没有留空或误改队友",JSON.stringify(moved.slice(0,2)));
+  });
+
+  await runCase(suite,"五人选满后同一队没有重复分路",()=>{
+    ctx.reset();
+    ctx.completeCurrentGame();
+    for(const team of ["blue","red"]){
+      const lanes=ctx.state().games[0][team].picks.map(pick=>pick.lane);
+      assertion(lanes.every(Boolean)&&new Set(lanes).size===5,"五人选满后出现空位或重复分路",JSON.stringify({team,lanes}));
+      assertion(ALLOWED_LANES.every(lane=>lanes.includes(lane)),"五人选满后没有占满五条分路",JSON.stringify({team,lanes}));
+    }
+  });
+
+  await runCase(suite,"页面与共享规则的默认分路算法一致",()=>{
+    const R=window.KPL_BP_RULES;
+    assertion(R&&typeof ctx.win().defaultLaneForPick==="function"&&typeof R.defaultLaneForPick==="function","缺少默认分路函数");
+    const occupiedSets=[[],["top"],["top","jungle"],["mid","farm"],["top","jungle","mid","farm"]];
+    for(const hero of ctx.defs().heroes){
+      for(const occupied of occupiedSets){
+        const page=ctx.win().defaultLaneForPick(hero,new Set(occupied));
+        const shared=R.defaultLaneForPick({name:hero.name,lanes:hero.lanes},new Set(occupied));
+        assertion(page===shared,`${hero.name} 在 ${occupied.join(",")||"空"} 时默认分路不一致`,JSON.stringify({page,shared}));
+      }
+    }
+  });
+
+
 }
+
+
+
 
 async function undoSuite(ctx,suite){
   const checkpoints=[
@@ -704,7 +768,27 @@ async function evaluationSuite(ctx,suite){
   };
   const relationSignature=team=>(team.threatResponse?.diagnostics||[]).map(item=>`${item.group}:${item.id}:${item.status}:${Number(item.penalty).toFixed(6)}`).sort();
 
-  await runCase(suite,"禁用进入结构化复盘且不改写无禁用兼容结果",()=>{
+  await runCase(suite,"评审读取用户改过的分路而不是重新自动分配",()=>{
+    ctx.reset();
+    ctx.completeCurrentGame();
+    const game=ctx.state().games[0];
+    const first=game.blue.picks[0],second=game.blue.picks[1];
+    const from=first.lane,to=second.lane;
+    assertion(from&&to&&from!==to,"完整 BP 后缺少可互换的分路",JSON.stringify(game.blue.picks));
+    assertion(ctx.win().setPickLane("blue",0,to),"互换分路失败");
+    const swapped=ctx.state().games[0].blue.picks;
+    assertion(swapped[0].lane===to&&swapped[1].lane===from,"互换后状态不正确",JSON.stringify(swapped.slice(0,2)));
+    const analysis=ctx.api().evaluate(swapped,ctx.state().games[0].red.picks);
+    const profileA=analysis.blue.profiles.find(profile=>profile.hero===swapped[0].hero);
+    const profileB=analysis.blue.profiles.find(profile=>profile.hero===swapped[1].hero);
+    assertion(profileA?.lane===to&&profileB?.lane===from,"评审没有使用用户改过的分路",JSON.stringify({profileA,profileB}));
+    ctx.win().showDraftEvaluation();
+    const report=ctx.win().document.querySelector("#modal")?.textContent||"";
+    assertion(report.includes(`${swapped[0].hero}·${ctx.defs().lanes.find(lane=>lane.key===to).short}`),"赛训报告没有展示改过的分路",report.slice(0,400));
+    ctx.win().closeModal();
+  });
+
+await runCase(suite,"禁用进入结构化复盘且不改写无禁用兼容结果",()=>{
     const blue=evaluationDraft("廉颇","赵云","王昭君","后羿","张飞"),red=evaluationDraft("吕布","镜","弈星","公孙离","牛魔"),plain=ctx.api().evaluate(blue,red),withBans=ctx.api().evaluate(blue,red,{blueBans:["不知火舞"],redBans:["张飞"]});
     assertion(!plain.banAnalysis.present&&withBans.banAnalysis.present,"禁用输入没有进入评审输出");
     assertion(withBans.banAnalysis.blue.removed[0].hero==="不知火舞"&&withBans.banAnalysis.red.removed[0].hero==="张飞","禁用英雄没有保留到结构化字段");
@@ -1543,7 +1627,11 @@ async function paritySuite(ctx,suite){
   await runCase(suite,"共享规则的英雄名单与步骤和页面一致",async()=>{
     assertion(R,"shared/bp-rules.js 未加载");
     const defs=ctx.defs();
-    const pageHeroes=defs.heroes.map(h=>h.family?{name:h.name,family:h.family}:{name:h.name});
+    const pageHeroes=defs.heroes.map(h=>{
+      const item={name:h.name,lanes:[...h.lanes]};
+      if(h.family) item.family=h.family;
+      return item;
+    });
     assertion(equal(pageHeroes,R.heroList()),"英雄名单不一致，请运行 npm run sync:heroes");
     const steps=list=>list.map(({type,team,slot,label})=>({type,team,slot,label}));
     assertion(equal(steps(defs.normalSteps),steps(R.NORMAL_STEPS)),"普通局步骤不一致");
@@ -1601,7 +1689,18 @@ async function paritySuite(ctx,suite){
     assertion(R.applyHero(a.state,"廉颇").code==="hero-unavailable","同一英雄被重复 Ban");
     assertion(R.applyHero(a.state,"不存在的英雄").code==="hero-unavailable","未知英雄被接受");
     assertion(R.nextGame(a.state).code==="game-not-complete","未完成对局可以进入下一局");
-    assertion(R.setLane(a.state,"blue",0,"top").code==="picks-not-locked","未选满即可分路");
+    // 产品规则变更（2026-11-16）：选人后立即给出默认分路，未选满也可以改路；空槽仍不能分路。不再使用 picks-not-locked。
+    assertion(R.setLane(a.state,"blue",0,"top").code==="no-hero","空槽可以被分路");
+    let cursor=R.createFreshState();
+    for(const name of ["小乔","赵云","墨子","妲己"]){
+      const banned=R.applyHero(cursor,name);
+      assertion(banned.ok,`预备禁用 ${name} 失败`,banned.message);
+      cursor=banned.state;
+    }
+    const firstPick=R.applyHero(cursor,"廉颇");
+    assertion(firstPick.ok&&firstPick.state.games[0].blue.picks[0].lane==="top","选人后没有按主位置给出默认分路");
+    const earlyLane=R.setLane(firstPick.state,"blue",0,"roam");
+    assertion(earlyLane.ok&&earlyLane.state.games[0].blue.picks[0].lane==="roam","未选满时不能修改已选英雄的分路");
     const t=R.applyTimeout(s,()=>0);
     assertion(t.ok&&t.state.games[0].blue.bans[0]===null&&t.state.games[0].stepIndex===1,"Ban 超时没有记为空 Ban 并推进");
   });
