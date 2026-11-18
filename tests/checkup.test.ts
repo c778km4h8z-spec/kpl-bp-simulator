@@ -68,6 +68,10 @@ test("AI 提示词：包含双方阵容、BP 顺序、全局已用英雄，格�
   assert.match(prompt, /前面几局已用/);
   assert.match(prompt, /蓝方「夜雨」/);
   assert.match(prompt, /用户追问：第三手该不该抢射手？/);
+  assert.match(prompt, /版本数据（2026 KPL 年度总决赛 \d+ 局/);
+  assert.match(prompt, /逐手复盘/);
+  assert.match(prompt, /BP 率 \d+%/);
+  assert.ok(prompt.length < 12_000, `提示词太长：${prompt.length}`);
   assert.match(AI_SYSTEM_PROMPT, /禁止使用 LaTeX/);
   assert.match(AI_SYSTEM_PROMPT, /不要给胜率/);
 });

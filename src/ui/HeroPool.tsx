@@ -2,6 +2,7 @@ import { useMemo } from "preact/hooks";
 import * as R from "../../shared/rules.ts";
 import { HEROES, aliasesOf, heroByName } from "../../shared/heroes.ts";
 import { traitsOf, TAG_LABELS } from "../../shared/traits.ts";
+import { heroMeta, pct, TIER_LABELS } from "../../shared/meta.ts";
 import { type Lane, LANES, LANE_NAMES } from "../../shared/types.ts";
 import { canPick, seriesOf, waitReason } from "../derive.ts";
 import { setState, useApp } from "../store.ts";
@@ -72,6 +73,7 @@ export function HeroPool() {
               title={st.ok ? h.name : `${h.name}：${st.reason}`}
             >
               <Avatar name={h.name} />
+              {(heroMeta(h.name).tier === "S" || heroMeta(h.name).tier === "A") && <em class={`tier tier-${heroMeta(h.name).tier}`} title={TIER_LABELS[heroMeta(h.name).tier]}>{heroMeta(h.name).tier}</em>}
               <span class="hero-name">{h.name}</span>
               {!st.ok && <span class="hero-reason">{st.reason}</span>}
             </button>
@@ -87,7 +89,13 @@ export function HeroPool() {
             <div class="confirm-info">
               <strong>{pendingHero.name}</strong>
               <span>
-                {pendingHero.roles.join("/")}，{pendingHero.lanes.map((l) => LANE_NAMES[l]).join("、")}
+                {(() => {
+                  const m = heroMeta(pendingHero.name);
+                  return m.picks + m.bans > 0
+                    ? `职业赛 BP 率 ${pct(m.presence)}，出场 ${m.picks} 局 ${m.wins} 胜`
+                    : "这个版本职业赛没出场";
+                })()}
+                ，{pendingHero.lanes.map((l) => LANE_NAMES[l]).join("、")}
                 {traitsOf(pendingHero.name).tags.length ? `，擅长${traitsOf(pendingHero.name).tags.slice(0, 3).map((t) => TAG_LABELS[t]).join("、")}` : ""}
               </span>
             </div>

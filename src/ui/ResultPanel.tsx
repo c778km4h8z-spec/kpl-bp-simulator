@@ -1,6 +1,8 @@
 import { useState } from "preact/hooks";
 import * as R from "../../shared/rules.ts";
 import { checkupGame, type TeamCheckup } from "../../shared/checkup.ts";
+import { reviewDraft, type StepReview } from "../../shared/draft-eval.ts";
+import { META_SUMMARY } from "../../shared/meta.ts";
 import { type Color, LANE_NAMES } from "../../shared/types.ts";
 import { aiKey, canControl, myTeam, reviewing, seriesOf, shownGame, shownIndex } from "../derive.ts";
 import { useApp } from "../store.ts";
@@ -159,6 +161,60 @@ function AiReview({ index }: { index: number }) {
   );
 }
 
+const VERDICT_MARK = { good: "✓", ok: "·", bad: "!" } as const;
+
+function StepLine({ st }: { st: StepReview }) {
+  return (
+    <li class={`step-line ${st.color} ${st.verdict}`}>
+      <span class="step-n">{st.n}</span>
+      <span class={`step-kind ${st.type}`}>{st.type === "ban" ? "禁" : "选"}</span>
+      {st.hero ? <Avatar name={st.hero} size="sm" /> : <span class="avatar avatar-sm empty-ban">空</span>}
+      <div class="step-text">
+        <strong>{st.hero ?? "空 Ban"}{st.tier !== "-" && <em class={`tier tier-${st.tier}`}>{st.tier}</em>}</strong>
+        <span>{st.notes.join("；")}</span>
+        {st.better.length > 0 && <small>当时可以考虑：{st.better.join("、")}</small>}
+      </div>
+      <b class="step-verdict" aria-label={st.verdict}>{VERDICT_MARK[st.verdict]}</b>
+    </li>
+  );
+}
+
+function DraftReviewCard({ index }: { index: number }) {
+  const series = useApp(seriesOf);
+  const review = reviewDraft(series, index);
+  const cur = META_SUMMARY.current;
+  return (
+    <section class="draft-review">
+      <header class="checkup-head">
+        <h3>逐手复盘</h3>
+        <span class="hint">按 {cur.label} {cur.games} 局职业赛数据（{cur.patch}）评估每一手</span>
+      </header>
+      {review.key.length > 0 ? (
+        <ol class="steps key">{review.key.map((st) => <StepLine key={st.n} st={st} />)}</ol>
+      ) : (
+        <p class="hint">双方每一手都在职业赛常见的选择里，没有明显失误。</p>
+      )}
+      <div class="draft-teams">
+        {(["blue", "red"] as Color[]).map((c) => {
+          const t = review.teams[c];
+          return (
+            <p key={c} class={`draft-team ${c}`}>
+              <strong>{t.name}</strong>
+              拿到版本强势英雄 {t.strongPicks.length} 个{t.strongPicks.length ? `（${t.strongPicks.join("、")}）` : ""}
+              {t.wastedBans.length > 0 && `，浪费 Ban 位 ${t.wastedBans.length} 个`}
+              ，好棋 {t.good} 手，问题 {t.bad} 手
+            </p>
+          );
+        })}
+      </div>
+      <details class="all-steps">
+        <summary>看全部 {review.steps.length} 手</summary>
+        <ol class="steps">{review.steps.map((st) => <StepLine key={st.n} st={st} />)}</ol>
+      </details>
+    </section>
+  );
+}
+
 export function ResultPanel() {
   const series = useApp(seriesOf);
   const game = useApp(shownGame);
@@ -169,6 +225,7 @@ export function ResultPanel() {
   return (
     <section class="result" aria-label="本局结果">
       {!isReview && <Flow />}
+      <DraftReviewCard index={index} />
       <section class="checkup">
         <header class="checkup-head">
           <h3>第 {index + 1} 局阵容体检</h3>

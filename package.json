@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p server/tsconfig.json",
-    "test": "node --test tests/rules.test.ts tests/room.test.ts tests/checkup.test.ts tests/ai-review.test.ts tests/markdown.test.ts tests/data.test.ts",
+    "test": "node --test tests/rules.test.ts tests/room.test.ts tests/checkup.test.ts tests/ai-review.test.ts tests/markdown.test.ts tests/data.test.ts tests/draft-eval.test.ts",
     "test:e2e": "npm run build && node --test tests/e2e.test.ts",
     "check": "npm run typecheck && npm test && npm run test:e2e",
     "dev": "npm run build && node scripts/dev-server.ts 8787",

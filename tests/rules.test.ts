@@ -118,6 +118,17 @@ test("分路：选人时给默认分路，之后可以改，同队撞路会互�
   assert.equal(R.setLane(s, "blue", 9, "top").ok, false);
 });
 
+test("默认分路：新英雄的位置被占时，让能换路的队友挪开", () => {
+  let s = R.createSeries();
+  for (const ban of ["孙膑", "大乔", "瑶", "蔡文姬"]) s = must(R.applyHero(s, ban));
+  s = must(R.applyHero(s, "赵云")); // 蓝 P1：打野（也能走对抗路）
+  s = must(R.applyHero(s, "廉颇"));
+  s = must(R.applyHero(s, "小乔"));
+  s = must(R.applyHero(s, "李白")); // 蓝 P2：只会打野
+  const lanes = Object.fromEntries(R.currentGame(s).blue.picks.filter((p) => p.hero).map((p) => [p.hero, p.lane]));
+  assert.deepEqual(lanes, { 赵云: "top", 李白: "jungle" });
+});
+
 test("超时：Ban 作废，Pick 随机选一个合法英雄", () => {
   let s = must(R.applyTimeout(R.createSeries()));
   assert.equal(R.currentGame(s).blue.bans[0], null);

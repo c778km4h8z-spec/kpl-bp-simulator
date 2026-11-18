@@ -208,8 +208,22 @@ export function applyHero(series: Series, rawName: string, color?: Color): Resul
     game[step.team].bans[step.slot] = name;
     game.history.push({ text: `${who} 禁用 ${name}` });
   } else {
-    const lane = defaultLane(name, game[step.team].picks.map((p) => p.lane));
-    game[step.team].picks[step.slot] = { hero: name, lane };
+    const picks = game[step.team].picks;
+    // 自己的位置都被占了时，看看能不能让队友挪到他另一个常规位置，把路让出来。
+    const own = heroByName(name)?.lanes ?? [];
+    const taken = new Set(picks.map((p) => p.lane));
+    if (own.length && own.every((l) => taken.has(l))) {
+      for (const lane of own) {
+        const mate = picks.find((p) => p.lane === lane);
+        const spare = heroByName(mate?.hero)?.lanes.find((l) => !taken.has(l));
+        if (mate && spare) {
+          mate.lane = spare;
+          break;
+        }
+      }
+    }
+    const lane = defaultLane(name, picks.map((p) => p.lane));
+    picks[step.slot] = { hero: name, lane };
     game.history.push({ text: `${who} 选择 ${name}` });
   }
   advance(game);

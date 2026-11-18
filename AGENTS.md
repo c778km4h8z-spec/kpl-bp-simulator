@@ -12,6 +12,8 @@
 10. `index.html` 是构建产物，改 `src/` 后用 `npm run build` 重新生成，必须保持单文件、双击能单机运行。
 11. 新代码用 TypeScript，只用可擦除的语法（不用 enum、namespace），这样 Node 能直接运行测试。
 12. 除非用户明确要求，不改变界面风格、音乐和现有功能。
+13. 版本数据只能由 `scripts/import-kpl-data.ts` 生成，必须写明来源、窗口和局数；不得手改 `shared/meta-data.ts` 或编造样本。
+14. 改逐手复盘（`shared/draft-eval.ts`）的判断规则后，跑 `scripts/validate-draft-eval.ts` 用真实比赛检验；某条判断对应的胜率和它的方向相反时，删掉或降级，不要硬留。
 
 ## 测试入口
 
