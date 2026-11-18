@@ -1,34 +1,33 @@
 {
-  "name": "kpl-bp-simulator-regression",
+  "name": "kpl-bp-simulator",
   "version": "1.0.0",
   "private": true,
-  "description": "王者荣耀 KPL BP 模拟器的零第三方依赖浏览器回归测试",
+  "description": "王者荣耀 KPL BO7 全局 BP 模拟器（TypeScript + Preact，构建成单个 HTML）",
   "scripts": {
-    "test": "node --test tests/regression.test.mjs tests/room.test.mjs tests/ai-review.test.mjs",
-    "test:bp": "KPL_TEST_SUITE=bp,undo,yuanliu,modes,legacy node --test tests/regression.test.mjs",
-    "test:data": "KPL_TEST_SUITE=lanes,data node --test tests/regression.test.mjs",
-    "test:coverage": "KPL_TEST_SUITE=coverage,data,lanes,legacy node --test tests/regression.test.mjs",
-    "test:import": "KPL_TEST_SUITE=import node --test tests/regression.test.mjs",
-    "test:bugbash": "KPL_TEST_SUITE=bugbash node --test tests/regression.test.mjs",
-    "test:evaluation": "KPL_TEST_SUITE=evaluation,legacy node --test tests/regression.test.mjs",
-    "test:ownership": "KPL_TEST_SUITE=ownership,evaluation,legacy node --test tests/regression.test.mjs",
-    "test:phase": "KPL_TEST_SUITE=phase,evaluation,ownership,legacy node --test tests/regression.test.mjs",
-    "test:probability": "KPL_TEST_SUITE=probability,evaluation,phase,ownership,legacy node --test tests/regression.test.mjs",
-    "data:pro:check": "node scripts/import-pro-stats.mjs --check",
-    "data:pro:sync": "node scripts/import-pro-stats.mjs --sync",
-    "build": "node scripts/build-static.ts",
-    "deploy": "wrangler deploy",
+    "build": "node scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p server/tsconfig.json",
+    "test": "node --test tests/rules.test.ts tests/room.test.ts tests/checkup.test.ts tests/ai-review.test.ts tests/markdown.test.ts tests/data.test.ts",
+    "test:e2e": "npm run build && node --test tests/e2e.test.ts",
+    "check": "npm run typecheck && npm test && npm run test:e2e",
+    "dev": "npm run build && node scripts/dev-server.ts 8787",
+    "dev:worker": "npm run build && wrangler dev",
     "deploy:check": "npm run build && wrangler deploy --dry-run",
-    "test:room": "node --test tests/room.test.mjs",
-    "test:parity": "KPL_TEST_SUITE=parity node --test tests/regression.test.mjs",
-    "sync:heroes": "node scripts/sync-heroes.mjs",
-    "dev": "npm run build && wrangler dev"
+    "deploy": "npm run check && wrangler deploy"
   },
   "engines": {
     "node": ">=22.18.0"
   },
   "devDependencies": {
-    "wrangler": "4.143.0"
+    "@cloudflare/workers-types": "^5.20261118.1",
+    "@types/node": "^26.6.6",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "4.143.0",
+    "ws": "^8.23.0"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "preact": "^11.2.0"
+  }
 }
