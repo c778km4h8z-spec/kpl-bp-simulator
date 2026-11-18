@@ -72,6 +72,7 @@ test("联机：开房、邀请、轮流 BP、胜方不能替败方选边、换�
     const invite = await a.locator(".invite input").inputValue();
     assert.match(invite, /\?room=[A-Z0-9]{6}$/);
     await a.keyboard.press("Escape");
+    await a.getByRole("dialog").waitFor({ state: "hidden", timeout: 2000 });
 
     // B 打开邀请链接，填名字进房。
     const b = await newPage(browser, `${invite}&test=1`);
@@ -87,6 +88,7 @@ test("联机：开房、邀请、轮流 BP、胜方不能替败方选边、换�
     assert.equal(await a.getByRole("checkbox", { name: /英雄池版本数据/ }).isDisabled(), true);
     assert.equal(await a.getByRole("checkbox", { name: /逐手复盘/ }).isDisabled(), false, "开着的还能关");
     await a.keyboard.press("Escape");
+    await a.getByRole("dialog").waitFor({ state: "hidden", timeout: 2000 }); // 刚打开就按 Esc 也要能关上
 
     // G1：B 执蓝先手。打完剩下的 19 步。
     for (let i = 0; i < 19; i++) await playStep([a, b]);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import * as R from "../../shared/rules.ts";
 import { FEATURE_NAMES, TURN_SECONDS_OPTIONS, type RoomFeatures } from "../../shared/protocol.ts";
@@ -13,7 +13,8 @@ const close = () => setState({ dialog: null });
 
 function Sheet({ title, children, wide = false }: { title: string; children: ComponentChildren; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // 用 useLayoutEffect：弹窗一画出来就能按 Esc 关掉。useEffect 要等下一帧才挂监听，刚打开就按 Esc 会没反应。
+  useLayoutEffect(() => {
     const first = ref.current?.querySelector<HTMLElement>("input, button.btn-gold, button");
     first?.focus();
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
