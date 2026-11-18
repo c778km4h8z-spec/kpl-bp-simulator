@@ -1,7 +1,7 @@
 // Cloudflare Worker：静态页面 + 联机房间（每个房间一个 Durable Object）+ AI 评审。
 import { DurableObject } from "cloudflare:workers";
 import {
-  createRoom, generateRoomCode, isRoomCode, handleMessage, handleDeadline,
+  createRoom, cleanFeatures, generateRoomCode, isRoomCode, handleMessage, handleDeadline,
   isExpired, nextAlarmAt, publicView, migrateRoom, allowRoomCreate, type Room, type Conn,
 } from "./room-core.ts";
 import { allowAiReview, buildMessages, parseReviewRequest, publicErrorMessage, reviewWithDeepSeek } from "./ai-review.ts";
@@ -27,6 +27,7 @@ async function createRoomRequest(request: Request, env: Env): Promise<Response> 
   const body: any = await request.json().catch(() => ({}));
   const turnSeconds = (TURN_SECONDS_OPTIONS as readonly number[]).includes(Number(body.turnSeconds)) ? Number(body.turnSeconds) : 0;
   const firstSide = body.firstSide === "red" ? "red" : "blue";
+  const features = cleanFeatures(body.features);
   const ip = request.headers.get("CF-Connecting-IP") || "local";
   const limiter = env.ROOMS.get(env.ROOMS.idFromName("create-rate-limit"));
   const gate = await limiter.fetch("https://room/rate-limit", { method: "POST", headers: { "CF-Connecting-IP": ip } });
@@ -34,7 +35,7 @@ async function createRoomRequest(request: Request, env: Env): Promise<Response> 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode(() => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32);
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-    const res = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ code, turnSeconds, firstSide }) });
+    const res = await stub.fetch("https://room/init", { method: "POST", body: JSON.stringify({ code, turnSeconds, firstSide, features }) });
     if (res.status === 201) return json({ code }, 201);
   }
   return json({ error: "无法分配房间号，请重试。" }, 503);
@@ -105,8 +106,8 @@ export class BpRoom extends DurableObject<Env> {
     }
     if (url.pathname === "/init") {
       if (this.room && !isExpired(this.room, now)) return json({ error: "exists" }, 409);
-      const { code, turnSeconds, firstSide } = (await request.json()) as any;
-      this.room = createRoom({ code, now, turnSeconds, firstSide });
+      const { code, turnSeconds, firstSide, features } = (await request.json()) as any;
+      this.room = createRoom({ code, now, turnSeconds, firstSide, features });
       await this.persist();
       return json({ code }, 201);
     }

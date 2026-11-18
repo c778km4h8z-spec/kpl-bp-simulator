@@ -4,7 +4,7 @@
 
 import * as R from "../shared/rules.ts";
 import { canonicalName } from "../shared/heroes.ts";
-import { PROTOCOL_VERSION, TURN_SECONDS_OPTIONS, type ClientMessage, type PublicRoom, type Seat } from "../shared/protocol.ts";
+import { DEFAULT_FEATURES, FEATURE_NAMES, PROTOCOL_VERSION, TURN_SECONDS_OPTIONS, type ClientMessage, type PublicRoom, type RoomFeatures, type Seat } from "../shared/protocol.ts";
 import type { Color, Series, TeamId } from "../shared/types.ts";
 
 export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
@@ -21,7 +21,7 @@ export interface Room {
   createdAt: number;
   updatedAt: number;
   version: number;
-  settings: { turnSeconds: number; firstSide: Color };
+  settings: { turnSeconds: number; firstSide: Color; features: RoomFeatures };
   seats: { A: SeatInfo | null; B: SeatInfo | null };
   state: Series;
   /** 只保存当前局的历史状态；进入下一局就清空，不能撤回上一局。 */
@@ -62,13 +62,27 @@ export function allowRoomCreate(hits: unknown, now: number, limit = 10, windowMs
   return { ok: true, hits: recent };
 }
 
-export function createRoom({ code, now, turnSeconds = 0, firstSide = "blue" }: { code: string; now: number; turnSeconds?: number; firstSide?: Color }): Room {
+/** 只认 true/false，其他值用默认。 */
+export function cleanFeatures(input: unknown, base: RoomFeatures = DEFAULT_FEATURES): RoomFeatures {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  return {
+    review: typeof raw.review === "boolean" ? raw.review : base.review,
+    pool: typeof raw.pool === "boolean" ? raw.pool : base.pool,
+  };
+}
+
+/** 第一手 Ban/Pick 之前都算"还没开始"。 */
+export function draftStarted(room: Room): boolean {
+  return room.state.gameIndex > 0 || R.currentGame(room.state).stepIndex > 0;
+}
+
+export function createRoom({ code, now, turnSeconds = 0, firstSide = "blue", features }: { code: string; now: number; turnSeconds?: number; firstSide?: Color; features?: unknown }): Room {
   const seconds = (TURN_SECONDS_OPTIONS as readonly number[]).includes(Number(turnSeconds)) ? Number(turnSeconds) : 0;
   const side: Color = firstSide === "red" ? "red" : "blue";
   // 房主固定是 A 队；G1 执红就让 B 执蓝。
   return {
     code, createdAt: now, updatedAt: now, version: 0,
-    settings: { turnSeconds: seconds, firstSide: side },
+    settings: { turnSeconds: seconds, firstSide: side, features: cleanFeatures(features) },
     seats: { A: null, B: null },
     state: R.createSeries({}, side === "blue" ? "A" : "B"),
     undo: [], pendingUndo: null, deadline: null, recentActions: [],
@@ -85,8 +99,9 @@ export function migrateRoom(raw: any): Room {
   room.state = R.normalize(room.state);
   room.undo = Array.isArray(room.undo) ? room.undo.map((s) => R.normalize(s)) : [];
   room.recentActions = Array.isArray(room.recentActions) ? room.recentActions : [];
-  room.settings ??= { turnSeconds: 0, firstSide: "blue" };
+  room.settings ??= { turnSeconds: 0, firstSide: "blue", features: DEFAULT_FEATURES };
   room.settings.firstSide ??= "blue";
+  room.settings.features = cleanFeatures(room.settings.features);
   return room;
 }
 
@@ -182,6 +197,23 @@ export function handleMessage(room: Room, conn: Conn, msg: ClientMessage | any, 
     syncTeamNames(room);
     touch(room, now);
     return { changed: true };
+  }
+
+  // 功能开关：只有房主能改；开局前随便改，开局后只能关。不需要对手在场。
+  if (msg.type === "set-features") {
+    if (seat !== "A") return err("not-host", "只有房主能改房间设置。");
+    const current = room.settings.features;
+    const next = cleanFeatures(msg.features, current);
+    if (draftStarted(room)) {
+      const reopened = (Object.keys(next) as (keyof RoomFeatures)[]).find((k) => next[k] && !current[k]);
+      if (reopened) return err("feature-locked", `BP 已经开始，${FEATURE_NAMES[reopened]}关了就不能再开。`);
+    }
+    if (next.review === current.review && next.pool === current.pool) return { changed: false };
+    room.settings.features = next;
+    remember(room, msg.actionId);
+    touch(room, now);
+    const changes = (Object.keys(next) as (keyof RoomFeatures)[]).filter((k) => next[k] !== current[k]).map((k) => `${next[k] ? "打开" : "关闭"}了${FEATURE_NAMES[k]}`);
+    return { changed: true, event: `${me} ${changes.join("，")}` };
   }
 
   if (!bothSeated(room)) return err("waiting-opponent", "等对手进来才能开始。");

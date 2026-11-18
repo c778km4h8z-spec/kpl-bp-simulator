@@ -46,6 +46,10 @@ export type Dialog =
 export interface Prefs {
   images: boolean;
   ai: boolean;
+  /** 单机时的逐手复盘开关；联机时以房间设置为准。 */
+  review: boolean;
+  /** 单机时英雄池版本数据的开关；联机时以房间设置为准。 */
+  pool: boolean;
   musicVolume: number;
   name: string;
 }
@@ -82,7 +86,7 @@ function initialLocal(): { series: Series; notice: string | null } {
 }
 
 const boot = initialLocal();
-const defaultPrefs: Prefs = { images: true, ai: true, musicVolume: 0.32, name: "" };
+const defaultPrefs: Prefs = { images: true, ai: true, review: true, pool: true, musicVolume: 0.32, name: "" };
 
 let state: AppState = {
   local: boot.series,

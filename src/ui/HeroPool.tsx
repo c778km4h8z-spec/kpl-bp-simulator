@@ -4,7 +4,7 @@ import { HEROES, aliasesOf, heroByName } from "../../shared/heroes.ts";
 import { traitsOf, TAG_LABELS } from "../../shared/traits.ts";
 import { heroMeta, pct, TIER_LABELS } from "../../shared/meta.ts";
 import { type Lane, LANES, LANE_NAMES } from "../../shared/types.ts";
-import { canPick, seriesOf, waitReason } from "../derive.ts";
+import { canPick, featureOn, seriesOf, waitReason } from "../derive.ts";
 import { setState, useApp } from "../store.ts";
 import { cancelPending, confirmPick, tapHero } from "../actions.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -19,6 +19,7 @@ export function HeroPool() {
   const pending = useApp((s) => s.pending);
   const myTurn = useApp(canPick);
   const wait = useApp(waitReason);
+  const showMeta = useApp((s) => featureOn(s, "pool"));
   const step = R.currentStep(series);
 
   const statuses = useMemo(() => new Map(HEROES.map((h) => [h.name, R.heroStatus(series, h.name)])), [series]);
@@ -73,7 +74,7 @@ export function HeroPool() {
               title={st.ok ? h.name : `${h.name}：${st.reason}`}
             >
               <Avatar name={h.name} />
-              {(heroMeta(h.name).tier === "S" || heroMeta(h.name).tier === "A") && <em class={`tier tier-${heroMeta(h.name).tier}`} title={TIER_LABELS[heroMeta(h.name).tier]}>{heroMeta(h.name).tier}</em>}
+              {showMeta && (heroMeta(h.name).tier === "S" || heroMeta(h.name).tier === "A") && <em class={`tier tier-${heroMeta(h.name).tier}`} title={TIER_LABELS[heroMeta(h.name).tier]}>{heroMeta(h.name).tier}</em>}
               <span class="hero-name">{h.name}</span>
               {!st.ok && <span class="hero-reason">{st.reason}</span>}
             </button>
@@ -89,7 +90,7 @@ export function HeroPool() {
             <div class="confirm-info">
               <strong>{pendingHero.name}</strong>
               <span>
-                {(() => {
+                {!showMeta ? pendingHero.roles.join("/") : (() => {
                   const m = heroMeta(pendingHero.name);
                   return m.picks + m.bans > 0
                     ? `职业赛 BP 率 ${pct(m.presence)}，出场 ${m.picks} 局 ${m.wins} 胜`

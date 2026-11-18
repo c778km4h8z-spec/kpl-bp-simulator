@@ -1,7 +1,7 @@
 // 联机客户端：一个 WebSocket 连到房间，服务器说什么就显示什么。
 // 自己的操作先在本地按同一套规则预演一遍（optimistic），服务器回话后以服务器为准。
 import * as R from "../shared/rules.ts";
-import { PROTOCOL_VERSION, type ClientMessage, type PublicRoom, type Seat, type ServerMessage } from "../shared/protocol.ts";
+import { PROTOCOL_VERSION, type ClientMessage, type PublicRoom, type RoomFeatures, type Seat, type ServerMessage } from "../shared/protocol.ts";
 import { getState, setState, toast, type OnlineView } from "./store.ts";
 import { load, save } from "./lib/storage.ts";
 
@@ -181,9 +181,9 @@ export function leave(notify = true): void {
   if (notify) toast("已离开房间，回到单机进度");
 }
 
-export async function createRoom(turnSeconds: number, firstSide: "blue" | "red"): Promise<boolean> {
+export async function createRoom(turnSeconds: number, firstSide: "blue" | "red", features: RoomFeatures): Promise<boolean> {
   try {
-    const res = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turnSeconds, firstSide }) });
+    const res = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turnSeconds, firstSide, features }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.code) {
       toast(data.error || `创建房间失败（${res.status}）`, "warn");

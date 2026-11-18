@@ -21,7 +21,7 @@ export function MoreMenu() {
 
   return (
     <div class="more" ref={ref}>
-      <button class="btn icon" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="更多">⋯</button>
+      <button class="btn icon" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="更多" aria-label="更多">⋯</button>
       {open && (
         <div class="menu" role="menu">
           {item("设置", () => setState({ dialog: { kind: "settings" } }))}

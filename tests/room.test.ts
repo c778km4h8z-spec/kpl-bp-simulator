@@ -208,3 +208,32 @@ test("非法状态不会落盘", () => {
   assert.equal(send(ctx.room, ctx.B, { type: "choose-side", side: "blue" }).error?.code, "invalid-state");
   assert.equal(JSON.stringify(ctx.room.state), snapshot);
 });
+
+test("房间功能：建房时定；开局前房主可以随便改；开局后只能关不能开；只有房主能改", () => {
+  const room = createRoom({ code: "ABC234", now: 0, features: { review: false, pool: true, junk: 1 } });
+  assert.deepEqual(room.settings.features, { review: false, pool: true });
+  assert.deepEqual(createRoom({ code: "ABC234", now: 0, features: "乱写" }).settings.features, { review: true, pool: true });
+  const A: Conn = { clientId: IDS.A, seat: "A" };
+  const B: Conn = { clientId: IDS.B, seat: "B" };
+  handleMessage(room, { clientId: null, seat: null }, { type: "join", clientId: IDS.A, seat: "A", protocol: P }, 1);
+  // 对手还没进来也能改；开局前可以打开。
+  assert.ok(handleMessage(room, A, { type: "set-features", features: { review: true } }, 2).changed);
+  assert.equal(room.settings.features.review, true);
+  handleMessage(room, { clientId: null, seat: null }, { type: "join", clientId: IDS.B, seat: "B", protocol: P }, 3);
+  assert.equal(handleMessage(room, B, { type: "set-features", features: { pool: false } }, 4).error?.code, "not-host");
+  assert.ok(handleMessage(room, A, { type: "set-features", features: { pool: false } }, 5).changed, "开局前可以关");
+  assert.ok(handleMessage(room, A, { type: "set-features", features: { pool: true } }, 6).changed, "开局前可以再开");
+  // 第一手之后算开局。
+  assert.ok(handleMessage(room, A, { type: "act", hero: "廉颇", version: room.version }, 7).changed);
+  assert.ok(handleMessage(room, A, { type: "set-features", features: { pool: false } }, 8).changed, "开局后可以关");
+  const reopen = handleMessage(room, A, { type: "set-features", features: { pool: true } }, 9);
+  assert.equal(reopen.error?.code, "feature-locked", "开局后不能再开");
+  assert.equal(room.settings.features.pool, false);
+  assert.equal(handleMessage(room, A, { type: "set-features", features: { pool: false } }, 10).changed, false, "没变化不广播");
+  assert.deepEqual(publicView(room, 0).settings.features, { review: true, pool: false });
+});
+
+test("旧房间迁移时补上功能开关", () => {
+  const room = migrateRoom({ code: "ABC234", createdAt: 0, updatedAt: 0, version: 1, settings: { turnSeconds: 30 }, seats: { A: null, B: null }, state: {}, undo: [], pendingUndo: null, deadline: null, recentActions: [] });
+  assert.deepEqual(room.settings.features, { review: true, pool: true });
+});

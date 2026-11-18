@@ -4,7 +4,7 @@ import { checkupGame, type TeamCheckup } from "../../shared/checkup.ts";
 import { reviewDraft, type StepReview } from "../../shared/draft-eval.ts";
 import { META_SUMMARY } from "../../shared/meta.ts";
 import { type Color, LANE_NAMES } from "../../shared/types.ts";
-import { aiKey, canControl, myTeam, reviewing, seriesOf, shownGame, shownIndex } from "../derive.ts";
+import { aiKey, canControl, featureOn, myTeam, reviewing, seriesOf, shownGame, shownIndex } from "../derive.ts";
 import { useApp } from "../store.ts";
 import { chooseSide, newSeries, requestAiReview, setWinner } from "../actions.ts";
 import { parseMarkdown, type Inline } from "../lib/markdown.ts";
@@ -220,12 +220,13 @@ export function ResultPanel() {
   const game = useApp(shownGame);
   const index = useApp(shownIndex);
   const isReview = useApp(reviewing);
+  const showReview = useApp((s) => featureOn(s, "review"));
   const check = checkupGame(game, { blue: R.colorName(series, "blue", game), red: R.colorName(series, "red", game) });
 
   return (
     <section class="result" aria-label="本局结果">
       {!isReview && <Flow />}
-      <DraftReviewCard index={index} />
+      {showReview && <DraftReviewCard index={index} />}
       <section class="checkup">
         <header class="checkup-head">
           <h3>第 {index + 1} 局阵容体检</h3>

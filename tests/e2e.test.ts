@@ -66,6 +66,8 @@ test("联机：开房、邀请、轮流 BP、胜方不能替败方选边、换�
     await a.getByPlaceholder("比如：AG超玩会").fill("星辰");
     await a.getByRole("radio", { name: "执红" }).click();
     await a.getByRole("radio", { name: "不限" }).click();
+    // 房主建房时关掉英雄池版本数据。
+    await a.getByRole("checkbox", { name: /英雄池版本数据/ }).uncheck();
     await a.getByRole("button", { name: "创建房间" }).click();
     const invite = await a.locator(".invite input").inputValue();
     assert.match(invite, /\?room=[A-Z0-9]{6}$/);
@@ -78,8 +80,16 @@ test("联机：开房、邀请、轮流 BP、胜方不能替败方选边、换�
     await a.waitForFunction(() => (window as any).__KPL__.getState().online?.room?.seats?.B?.online);
     await b.waitForFunction(() => (window as any).__KPL__.getState().online?.seat === "B");
 
-    // G1：B 执蓝先手。打完 20 步。
-    for (let i = 0; i < 20; i++) await playStep([a, b]);
+    assert.equal(await b.locator(".hero .tier").count(), 0, "房间关了英雄池数据，对手也看不到");
+    // 开局后房主不能再把它打开。
+    await playStep([a, b]);
+    await a.getByRole("button", { name: /^房间/ }).click();
+    assert.equal(await a.getByRole("checkbox", { name: /英雄池版本数据/ }).isDisabled(), true);
+    assert.equal(await a.getByRole("checkbox", { name: /逐手复盘/ }).isDisabled(), false, "开着的还能关");
+    await a.keyboard.press("Escape");
+
+    // G1：B 执蓝先手。打完剩下的 19 步。
+    for (let i = 0; i < 19; i++) await playStep([a, b]);
     const g1 = (await gameState(a)).games[0];
     assert.ok(g1.complete);
     const aHeroes = g1.red.picks.map((p: any) => p.hero);
@@ -137,6 +147,18 @@ test("单机：完整一局 → 录胜负 → 败方选边 → AI 评审只在�
     }
     await page.getByText("第 1 局阵容体检").waitFor();
     assert.equal(aiCalls, 0, "BP 结束不应该自动请求 AI");
+    await page.getByText("逐手复盘").first().waitFor();
+    // 单机可以自由开关逐手复盘。
+    await page.getByRole("button", { name: "更多" }).click();
+    await page.getByRole("menuitem", { name: "设置" }).click();
+    await page.getByRole("checkbox", { name: /逐手复盘/ }).uncheck();
+    await page.getByRole("button", { name: "完成" }).click();
+    assert.equal(await page.locator(".draft-review").count(), 0);
+    await page.getByRole("button", { name: "更多" }).click();
+    await page.getByRole("menuitem", { name: "设置" }).click();
+    await page.getByRole("checkbox", { name: /逐手复盘/ }).check();
+    await page.getByRole("button", { name: "完成" }).click();
+    await page.locator(".draft-review").waitFor();
     // 撤销回到 BP，再重新选完。
     await page.keyboard.press("Control+z");
     await page.locator(".pool").waitFor();

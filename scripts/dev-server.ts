@@ -77,7 +77,7 @@ export function startDevServer(port = 8787): Promise<http.Server> {
       const data = JSON.parse((await body()) || "{}");
       let code = generateRoomCode();
       while (rooms.has(code)) code = generateRoomCode();
-      rooms.set(code, { room: createRoom({ code, now: Date.now(), turnSeconds: data.turnSeconds, firstSide: data.firstSide }), sockets: new Map() });
+      rooms.set(code, { room: createRoom({ code, now: Date.now(), turnSeconds: data.turnSeconds, firstSide: data.firstSide, features: data.features }), sockets: new Map() });
       return send(201, { code });
     }
     if (url.pathname === "/api/ai-review" && req.method === "POST") {

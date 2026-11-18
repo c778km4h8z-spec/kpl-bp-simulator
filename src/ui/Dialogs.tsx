@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import * as R from "../../shared/rules.ts";
-import { TURN_SECONDS_OPTIONS } from "../../shared/protocol.ts";
+import { FEATURE_NAMES, TURN_SECONDS_OPTIONS, type RoomFeatures } from "../../shared/protocol.ts";
 import type { Color } from "../../shared/types.ts";
-import { myTeam, seriesOf } from "../derive.ts";
+import { draftStarted, myTeam, seriesOf } from "../derive.ts";
 import { setState, toast, useApp, type Dialog } from "../store.ts";
-import { importJson, renameTeam } from "../actions.ts";
+import { importJson, renameTeam, setRoomFeature } from "../actions.ts";
 import { connect, createRoom, inviteUrl, leave, onlineAvailable } from "../online.ts";
 import { setVolume } from "../music.ts";
 
@@ -51,6 +51,24 @@ function NameField({ value, onInput }: { value: string; onInput: (v: string) => 
   );
 }
 
+const FEATURE_HINTS: Record<keyof RoomFeatures, string> = {
+  review: "BP 结束后按职业赛数据点评每一手",
+  pool: "英雄卡上的版本强度标记，预选时的职业赛 BP 率",
+};
+
+/** 一个功能开关。disabled 时显示原因。 */
+function FeatureSwitch({ k, checked, disabled, reason, onChange }: { k: keyof RoomFeatures; checked: boolean; disabled?: boolean; reason?: string; onChange: (v: boolean) => void }) {
+  return (
+    <label class={`switch ${disabled ? "locked" : ""}`}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
+      <span>
+        <strong>{FEATURE_NAMES[k]}</strong>
+        <small>{reason ?? FEATURE_HINTS[k]}</small>
+      </span>
+    </label>
+  );
+}
+
 function saveName(name: string): void {
   const clean = R.cleanName(name, "");
   setState((s) => ({ prefs: { ...s.prefs, name: clean } }));
@@ -63,6 +81,7 @@ function OnlineDialog() {
   const [seconds, setSeconds] = useState<number>(30);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [features, setFeatures] = useState<RoomFeatures>({ review: prefs.review, pool: prefs.pool });
 
   if (!onlineAvailable()) {
     return (
@@ -95,10 +114,15 @@ function OnlineDialog() {
             <Segmented label="每步限时" value={seconds} onChange={setSeconds} options={TURN_SECONDS_OPTIONS.map((v) => ({ value: v, label: v ? `${v} 秒` : "不限" }))} />
           </div>
           <p class="hint">超时：Ban 作废，Pick 随机选一个能选的英雄。</p>
+          <div class="field"><span>房间功能（BP 开始后只能关，不能再开）</span>
+            {(["pool", "review"] as const).map((k) => (
+              <FeatureSwitch key={k} k={k} checked={features[k]} onChange={(v) => setFeatures({ ...features, [k]: v })} />
+            ))}
+          </div>
           <button class="btn btn-gold" disabled={busy} onClick={async () => {
             setBusy(true);
             saveName(name);
-            if (await createRoom(seconds, side)) setState({ dialog: { kind: "room" } });
+            if (await createRoom(seconds, side, features)) setState({ dialog: { kind: "room" } });
             setBusy(false);
           }}>{busy ? "创建中…" : "创建房间"}</button>
         </section>
@@ -172,6 +196,7 @@ function RoomDialog() {
         {seat("A")}
         {seat("B")}
       </ul>
+      <RoomFeatureSwitches />
       <p class="hint">观战 {room?.spectators ?? 0} 人，每步限时 {room?.settings.turnSeconds ? `${room.settings.turnSeconds} 秒` : "不限"}。房间 24 小时没人操作会自动删除。</p>
       <div class="actions">
         <button class="btn danger" onClick={() => { close(); leave(); }}>离开房间</button>
@@ -181,11 +206,40 @@ function RoomDialog() {
   );
 }
 
+/** 房间里的功能开关：房主开局前随便改，开局后只能关；其他人只能看。 */
+function RoomFeatureSwitches() {
+  const features = useApp((s) => s.online?.room?.settings.features);
+  const me = useApp(myTeam);
+  const started = useApp(draftStarted);
+  if (!features) return null;
+  const host = me === "A";
+  return (
+    <div class="field">
+      <span>房间功能{host ? (started ? "（BP 已开始：只能关，不能再开）" : "（BP 开始前可以随意改）") : "（由房主设置）"}</span>
+      {(["pool", "review"] as const).map((k) => {
+        const locked = !host || (started && !features[k]);
+        const reason = !host ? (features[k] ? "已开启" : "已关闭") : started && !features[k] ? "BP 已开始，关了就不能再开" : undefined;
+        return <FeatureSwitch key={k} k={k} checked={features[k]} disabled={locked} reason={reason} onChange={(v) => setRoomFeature(k, v)} />;
+      })}
+    </div>
+  );
+}
+
 function SettingsDialog() {
   const prefs = useApp((s) => s.prefs);
+  const online = useApp((s) => Boolean(s.online));
   const set = (patch: Partial<typeof prefs>) => setState((s) => ({ prefs: { ...s.prefs, ...patch } }));
   return (
     <Sheet title="设置">
+      {online ? (
+        <RoomFeatureSwitches />
+      ) : (
+        <div class="field"><span>单机功能</span>
+          {(["pool", "review"] as const).map((k) => (
+            <FeatureSwitch key={k} k={k} checked={prefs[k]} onChange={(v) => set({ [k]: v })} />
+          ))}
+        </div>
+      )}
       <label class="switch">
         <input type="checkbox" checked={prefs.ai} onChange={(e) => set({ ai: (e.target as HTMLInputElement).checked })} />
         <span>

@@ -2,6 +2,7 @@
 import * as R from "../shared/rules.ts";
 import type { Color, Game, Series, TeamId } from "../shared/types.ts";
 import type { AppState } from "./store.ts";
+import type { RoomFeatures } from "../shared/protocol.ts";
 
 export function seriesOf(s: AppState): Series {
   if (s.online) return s.online.optimistic?.state ?? s.online.room?.state ?? s.local;
@@ -65,6 +66,18 @@ export function waitReason(s: AppState): string {
   const step = R.currentStep(series);
   if (step && step.team !== myColor(s)) return `等 ${R.colorName(series, step.team)} ${step.type === "ban" ? "禁用" : "选人"}`;
   return "";
+}
+
+/** 逐手复盘、英雄池版本数据是否显示：单机看自己的设置，联机看房间设置。 */
+export function featureOn(s: AppState, key: keyof RoomFeatures): boolean {
+  if (s.online) return Boolean(s.online.room?.settings.features?.[key]);
+  return s.prefs[key];
+}
+
+/** 联机时 BP 是否已经开始（开始后功能只能关不能开）。 */
+export function draftStarted(s: AppState): boolean {
+  const series = seriesOf(s);
+  return series.gameIndex > 0 || R.currentGame(series).stepIndex > 0;
 }
 
 export function aiKey(series: Series, index: number): string {

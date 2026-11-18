@@ -109,6 +109,14 @@ export function undo(): void {
   setState({ local: previous, localUndo: s.localUndo.slice(0, -1), pending: null, viewIndex: null });
 }
 
+/** 房主改房间功能开关；服务器负责"开局后只能关"的校验。 */
+export function setRoomFeature(key: "review" | "pool", value: boolean): void {
+  const s = getState();
+  if (!s.online?.room) return;
+  if (myTeam(s) !== "A") return toast("只有房主能改房间设置");
+  sendAction({ type: "set-features", features: { [key]: value } });
+}
+
 export function answerUndo(accept: boolean): void {
   sendPlain({ type: "undo-respond", accept });
 }
