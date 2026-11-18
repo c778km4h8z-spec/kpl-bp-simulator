@@ -185,7 +185,7 @@ export interface WindowInfo {
 }
 
 export const META_WINDOWS: readonly WindowInfo[] = [
-  { id: "current", label: ${JSON.stringify(WINDOWS[0].label)}, patch: ${JSON.stringify(WINDOWS[0].patch)}, games: ${result.current.games}, blueWins: ${result.current.blueWins}, note: "擂台赛、突围赛全部对局，加淘汰赛与总决赛的 ${knockout.length} 局；淘汰赛另有约 57 局未收录。" },
+  { id: "current", label: ${JSON.stringify(WINDOWS[0].label)}, patch: ${JSON.stringify(WINDOWS[0].patch)}, games: ${result.current.games}, blueWins: ${result.current.blueWins}, note: "擂台赛、突围赛全部对局，加淘汰赛与总决赛的 ${knockout.length} 局（常规局已全部收录，巅峰对决不计）。" },
   { id: "previous", label: ${JSON.stringify(WINDOWS[1].label)}, patch: ${JSON.stringify(WINDOWS[1].patch)}, games: ${result.previous.games}, blueWins: ${result.previous.blueWins}, note: "完整赛季，版本较旧，只作参考。" },
 ];
 

@@ -39,7 +39,7 @@ tests/         单元测试 + 浏览器端到端测试
 
 `shared/meta-data.ts` 由 `scripts/import-kpl-data.ts` 生成，不要手改。
 
-- 当前版本：2026 KPL 年度总决赛，S45 版本，181 局。其中擂台赛、突围赛的数据来自 [Fire-Phoenixs/kpl-bp-dataset](https://github.com/Fire-Phoenixs/kpl-bp-dataset)（腾讯官方赛事数据接口整理，CC BY-NC 4.0，数据权利归腾讯）；淘汰赛和总决赛另补录了 22 局（`data/kpl-2026-finals-knockout.txt`），淘汰赛还有约 57 局没有收录。
+- 当前版本：2026 KPL 年度总决赛，S45 版本，238 局。其中擂台赛、突围赛的数据来自 [Fire-Phoenixs/kpl-bp-dataset](https://github.com/Fire-Phoenixs/kpl-bp-dataset)（腾讯官方赛事数据接口整理，CC BY-NC 4.0，数据权利归腾讯）；淘汰赛和总决赛另从官方接口补录了 79 局常规局（`data/kpl-2026-finals-knockout.txt`，巅峰对决不计）。
 - 上个版本：2026 KPL 夏季赛 553 局，只占两成权重。
 - 只统计完整 BP 的常规局，不含巅峰对决。
 
