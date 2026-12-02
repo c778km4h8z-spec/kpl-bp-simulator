@@ -1,6 +1,7 @@
 {
   "name": "kpl-bp-simulator",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "description": "王者荣耀 KPL BO7 全局 BP 模拟器（TypeScript + Preact，构建成单个 HTML）",
   "scripts": {

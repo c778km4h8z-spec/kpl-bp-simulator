@@ -9,3 +9,6 @@ dist/
 .wrangler/
 .env*
 .dev.vars*
+
+# 背景音乐有版权，不放进仓库。本地放 assets/bgm/2023-kpl-spring.m4a 即可
+assets/bgm/
